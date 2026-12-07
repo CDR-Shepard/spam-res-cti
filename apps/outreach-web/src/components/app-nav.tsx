@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, PhoneIncoming, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
+import { AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, PhoneIncoming, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { TenantSwitcher } from './tenant-switcher';
 
-interface NavItem { to: '/' | '/campaigns' | '/review' | '/team' | '/test-record' | '/testing' | '/settings/agent-prompt' | '/settings/connections'; label: string; icon: LucideIcon; exact?: boolean; adminOnly?: boolean }
+interface NavItem { to: '/' | '/campaigns' | '/review' | '/team' | '/voices' | '/test-record' | '/testing' | '/settings/agent-prompt' | '/settings/connections'; label: string; icon: LucideIcon; exact?: boolean; adminOnly?: boolean }
 
 /** The main nav, in the order the app has always had it. "Test a record", "Testing" and "Agent prompt" are for admins. */
 const NAV_ITEMS: readonly NavItem[] = [
@@ -14,6 +14,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { to: '/campaigns', label: 'Campaigns', icon: Megaphone },
   { to: '/review', label: 'Needs review', icon: Flag },
   { to: '/team', label: 'Team', icon: Users },
+  { to: '/voices', label: 'Voice picker', icon: AudioLines },
   { to: '/test-record', label: 'Test a record', icon: FlaskConical, adminOnly: true },
   { to: '/testing', label: 'Testing', icon: PhoneIncoming, adminOnly: true },
   { to: '/settings/agent-prompt', label: 'Agent prompt', icon: ScrollText, adminOnly: true },

@@ -35,6 +35,15 @@ describe('MainNav', () => {
     expect(names.indexOf('Agent prompt')).toBe(names.indexOf('Testing') + 1);
   });
 
+  it('shows "Voice picker" to everyone, right after Team', async () => {
+    renderWithRouter(<MainNav />);
+    const link = await screen.findByRole('link', { name: 'Voice picker' });
+    expect(link).toHaveAttribute('href', '/voices');
+    expect(link.querySelector('svg.lucide-audio-lines')).toBeInTheDocument();
+    const names = screen.getAllByRole('link').map((a) => a.textContent);
+    expect(names.indexOf('Voice picker')).toBe(names.indexOf('Team') + 1);
+  });
+
   it('never shows "Testing" to someone who is not an admin', async () => {
     renderWithRouter(<MainNav />);
     expect(await screen.findByRole('link', { name: 'Settings' })).toBeInTheDocument();

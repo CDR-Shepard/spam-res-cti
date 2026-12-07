@@ -16,6 +16,7 @@ import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedTestRecordRouteImport } from './routes/_authenticated/test-record'
 import { Route as AuthenticatedTestingRouteImport } from './routes/_authenticated/testing'
+import { Route as AuthenticatedVoicesRouteImport } from './routes/_authenticated/voices'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AuthenticatedCampaignsIndexRouteImport } from './routes/_authenticated/campaigns.index'
 import { Route as AuthenticatedCampaignsCampaignIdRouteImport } from './routes/_authenticated/campaigns.$campaignId'
@@ -56,6 +57,11 @@ const AuthenticatedTestRecordRoute = AuthenticatedTestRecordRouteImport.update({
 const AuthenticatedTestingRoute = AuthenticatedTestingRouteImport.update({
   id: '/testing',
   path: '/testing',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedVoicesRoute = AuthenticatedVoicesRouteImport.update({
+  id: '/voices',
+  path: '/voices',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/team': typeof AuthenticatedTeamRoute
   '/test-record': typeof AuthenticatedTestRecordRoute
   '/testing': typeof AuthenticatedTestingRoute
+  '/voices': typeof AuthenticatedVoicesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/campaigns/$campaignId': typeof AuthenticatedCampaignsCampaignIdRoute
   '/campaigns/new': typeof AuthenticatedCampaignsNewRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/team': typeof AuthenticatedTeamRoute
   '/test-record': typeof AuthenticatedTestRecordRoute
   '/testing': typeof AuthenticatedTestingRoute
+  '/voices': typeof AuthenticatedVoicesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/': typeof AuthenticatedIndexRoute
   '/campaigns/$campaignId': typeof AuthenticatedCampaignsCampaignIdRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/test-record': typeof AuthenticatedTestRecordRoute
   '/_authenticated/testing': typeof AuthenticatedTestingRoute
+  '/_authenticated/voices': typeof AuthenticatedVoicesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/campaigns/$campaignId': typeof AuthenticatedCampaignsCampaignIdRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/test-record'
     | '/testing'
+    | '/voices'
     | '/auth/callback'
     | '/campaigns/$campaignId'
     | '/campaigns/new'
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/team'
     | '/test-record'
     | '/testing'
+    | '/voices'
     | '/auth/callback'
     | '/'
     | '/campaigns/$campaignId'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/_authenticated/team'
     | '/_authenticated/test-record'
     | '/_authenticated/testing'
+    | '/_authenticated/voices'
     | '/auth/callback'
     | '/_authenticated/'
     | '/_authenticated/campaigns/$campaignId'
@@ -253,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTestingRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/voices': {
+      id: '/_authenticated/voices'
+      path: '/voices'
+      fullPath: '/voices'
+      preLoaderRoute: typeof AuthenticatedVoicesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -310,6 +329,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedTestRecordRoute: typeof AuthenticatedTestRecordRoute
   AuthenticatedTestingRoute: typeof AuthenticatedTestingRoute
+  AuthenticatedVoicesRoute: typeof AuthenticatedVoicesRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedCampaignsCampaignIdRoute: typeof AuthenticatedCampaignsCampaignIdRoute
   AuthenticatedCampaignsNewRoute: typeof AuthenticatedCampaignsNewRoute
@@ -324,6 +344,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedTestRecordRoute: AuthenticatedTestRecordRoute,
   AuthenticatedTestingRoute: AuthenticatedTestingRoute,
+  AuthenticatedVoicesRoute: AuthenticatedVoicesRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedCampaignsCampaignIdRoute: AuthenticatedCampaignsCampaignIdRoute,
   AuthenticatedCampaignsNewRoute: AuthenticatedCampaignsNewRoute,
