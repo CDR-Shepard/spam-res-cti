@@ -3,7 +3,7 @@ import { Pause, Play, Star } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { clipUrl, loadPicks, MAX_PICKS, pickLabels, picksMessage, savePicks, togglePick, VOICES, type Voice } from '@/lib/voice-picker';
+import { clipUrl, loadPicks, MAX_PICKS, pickLabels, picksMessage, savePicks, togglePick, voiceLabel, VOICES, type Voice } from '@/lib/voice-picker';
 
 type CopyState = 'idle' | 'copied' | 'manual';
 
@@ -11,7 +11,7 @@ const LIMIT_NOTICE = 'You can pick up to three. Remove one to add another.';
 const PLAY_NOTICE = 'That clip would not play. Press play again.';
 
 /**
- * Voice picker: 30 sample clips of voices Alex (the inbound phone agent) could use. A listener plays them, stars up to
+ * Voice picker: the same three Alex lines spoken by each voice Alex (the inbound phone agent) could use. A listener plays them, stars up to
  * three, and copies the picks as one line to send back. Picks are remembered on this device only.
  */
 export function VoicePickerPage() {
@@ -61,7 +61,7 @@ export function VoicePickerPage() {
     <div className="space-y-6">
       <PageHeader
         title="Voice picker"
-        description="These are 30 American women's voices we can put on Alex, the assistant that answers inbound calls. Press play on a voice, star up to three you like, then copy your picks and send them over."
+        description="These are the most-used American women's voices we can put on Alex, the assistant that answers inbound calls. Every voice says the same three lines. Press play, star up to three you like, then copy your picks and send them over."
       />
       <audio
         ref={audioRef}
@@ -95,7 +95,7 @@ export function VoicePickerPage() {
           </div>
         )}
       </section>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-2.5">
         {VOICES.map((voice) => (
           <VoiceRow
             key={voice.id}
@@ -109,7 +109,7 @@ export function VoicePickerPage() {
         ))}
       </div>
       <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
-        Each clip is that voice's own short sample, so the words differ from voice to voice. Judge the sound, not the script.
+        Every clip is the same greeting, a sympathetic reply and an appointment ask, so the only difference is the voice.
         A real phone call sounds a little rougher than these clips. You can pick up to {MAX_PICKS}.
       </p>
     </div>
@@ -119,18 +119,20 @@ export function VoicePickerPage() {
 interface VoiceRowProps { voice: Voice; playing: boolean; progress: number; picked: boolean; onPlay: () => void; onPick: () => void }
 
 function VoiceRow({ voice, playing, progress, picked, onPlay, onPick }: VoiceRowProps) {
+  const label = voiceLabel(voice);
   return (
     <div className={cn('flex min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2.5 transition-colors', playing && 'border-foreground/40 bg-muted', picked && 'border-foreground')}>
-      <Button size="icon-lg" className="rounded-full" onClick={onPlay} aria-label={`${playing ? 'Pause' : 'Play'} ${voice.name}`}>
+      <Button size="icon-lg" className="rounded-full" onClick={onPlay} aria-label={`${playing ? 'Pause' : 'Play'} ${label}`}>
         {playing ? <Pause aria-hidden fill="currentColor" /> : <Play aria-hidden fill="currentColor" />}
       </Button>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{voice.name}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="truncate text-[15px] leading-5 font-semibold tracking-[-0.01em]">{voice.name}</span>
+        <span className="text-[12.5px] leading-4 text-muted-foreground">{voice.style}</span>
         <span aria-hidden className="h-[3px] overflow-hidden rounded-full bg-border">
           <span className="block h-full bg-foreground" style={{ width: `${Math.round(progress * 100)}%` }} />
         </span>
       </div>
-      <Button variant="outline" size="icon" onClick={onPick} aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Pick'} ${voice.name}`} className={cn(picked && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
+      <Button variant="outline" size="icon" onClick={onPick} aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Pick'} ${label}`} className={cn(picked && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
         <Star aria-hidden fill={picked ? 'currentColor' : 'none'} />
       </Button>
     </div>
