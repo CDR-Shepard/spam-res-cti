@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../test/render';
 import { VOICES } from '../lib/voice-picker';
@@ -46,6 +46,30 @@ describe('VoicePickerPage', () => {
     await user.click(screen.getByRole('button', { name: 'Play Anna' }));
     expect(await screen.findByText('That clip would not play. Press play again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play Anna' })).toBeInTheDocument();
+  });
+
+  it('keeps the second voice playing when the first clip is cut off by the switch', async () => {
+    let rejectFirst: (reason: Error) => void = () => {};
+    play.mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectFirst = reject; }));
+    const user = userEvent.setup();
+    renderWithProviders(<VoicePickerPage />);
+    await user.click(screen.getByRole('button', { name: 'Play Anna' }));
+    await user.click(screen.getByRole('button', { name: 'Play Brynne' }));
+    await act(async () => { rejectFirst(new DOMException('interrupted by a new load', 'AbortError')); });
+    expect(screen.getByRole('button', { name: 'Pause Brynne' })).toBeInTheDocument();
+    expect(screen.queryByText('That clip would not play. Press play again.')).not.toBeInTheDocument();
+  });
+
+  it('shows no error when a clip that is still loading is paused', async () => {
+    let rejectFirst: (reason: Error) => void = () => {};
+    play.mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectFirst = reject; }));
+    const user = userEvent.setup();
+    renderWithProviders(<VoicePickerPage />);
+    await user.click(screen.getByRole('button', { name: 'Play Anna' }));
+    await user.click(screen.getByRole('button', { name: 'Pause Anna' }));
+    await act(async () => { rejectFirst(new DOMException('interrupted by pause', 'AbortError')); });
+    expect(screen.getByRole('button', { name: 'Play Anna' })).toBeInTheDocument();
+    expect(screen.queryByText('That clip would not play. Press play again.')).not.toBeInTheDocument();
   });
 
   it('keeps picks in the order chosen and lets one be removed', async () => {

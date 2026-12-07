@@ -22,7 +22,11 @@ export function VoicePickerPage() {
   const [notice, setNotice] = useState('');
   const [copyState, setCopyState] = useState<CopyState>('idle');
 
-  const stop = () => { setPlayingId(null); setProgress(0); };
+  // The clip the listener asked for last. A play() that is cut off by a switch or a pause rejects late; by then this
+  // names another clip (or none), so that rejection is ignored and never clears the new clip or shows an error.
+  const wantedRef = useRef<string | null>(null);
+
+  const stop = () => { wantedRef.current = null; setPlayingId(null); setProgress(0); };
 
   const onPlay = (id: string) => {
     const audio = audioRef.current;
@@ -31,8 +35,13 @@ export function VoicePickerPage() {
     setNotice('');
     setProgress(0);
     audio.src = clipUrl(id);
+    wantedRef.current = id;
     setPlayingId(id);
-    audio.play().catch(() => { stop(); setNotice(PLAY_NOTICE); });
+    audio.play().catch(() => {
+      if (wantedRef.current !== id) return;
+      stop();
+      setNotice(PLAY_NOTICE);
+    });
   };
 
   const onPick = (id: string) => {
