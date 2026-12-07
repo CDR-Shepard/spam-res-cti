@@ -22,10 +22,15 @@ export function signInRedirect(cfg: AppConfig, reply: FastifyReply, error: strin
   return reply.redirect(appUrl(cfg, '/sign-in', returnTo ? { error, returnTo } : { error }).toString());
 }
 
-/** Issue the outreach session and the short-lived handoff cookie, then send the browser to the app's /auth/callback. Shared by every sign-in provider. */
-export async function issueHandoff(reply: FastifyReply, cfg: AppConfig, userId: string, returnTo?: string): Promise<FastifyReply> {
+/** Issue the outreach session and park it in the short-lived handoff cookie; the browser must still reach the app's /auth/callback to collect it. */
+export async function setHandoffCookie(reply: FastifyReply, cfg: AppConfig, userId: string): Promise<void> {
   const session = await issueSession(userId);
   const value = Buffer.from(JSON.stringify({ token: session.token, expiresAt: session.expiresAt.toISOString() }), 'utf8').toString('base64url');
   reply.setCookie(HANDOFF_COOKIE, value, { httpOnly: true, sameSite: 'lax', secure: cfg.NODE_ENV === 'production', path: HANDOFF_PATH, maxAge: 60, signed: true });
+}
+
+/** Issue the outreach session and the short-lived handoff cookie, then send the browser to the app's /auth/callback. Shared by every redirecting sign-in provider. */
+export async function issueHandoff(reply: FastifyReply, cfg: AppConfig, userId: string, returnTo?: string): Promise<FastifyReply> {
+  await setHandoffCookie(reply, cfg, userId);
   return reply.redirect(appUrl(cfg, '/auth/callback', returnTo ? { returnTo } : undefined).toString());
 }

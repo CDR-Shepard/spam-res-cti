@@ -7,6 +7,8 @@ import { buildApp } from '../app.js';
 import type { IdentityProvider } from '../auth/identity-provider.js';
 import { parseConfig, type AppConfig } from '../config.js';
 import { registerAdminTenantRoutes } from '../routes/admin-tenants.js';
+import type { PasswordDeps } from '../auth/password-login.js';
+import { registerPasswordAuthRoutes } from '../routes/auth-password.js';
 import { registerAuthRoutes } from '../routes/auth.js';
 import { registerTeamRoutes } from '../routes/team.js';
 
@@ -194,14 +196,15 @@ export function mockCreateTenant(): (db: Db, input: CreateTenantInput) => Promis
   };
 }
 
-export async function buildTestApp(deps: { cfg: AppConfig; db: Db; idp: IdentityProvider | null }): Promise<FastifyInstance> {
+export async function buildTestApp(deps: { cfg: AppConfig; db: Db; idp: IdentityProvider | null; passwords?: PasswordDeps }): Promise<FastifyInstance> {
   return buildApp({
     cfg: deps.cfg,
     readiness: async () => ({ dbOk: true, jobsOk: true }),
     apiRoutes: [
-      (app) => registerAuthRoutes(app, deps),
+      (app) => registerAuthRoutes(app, { cfg: deps.cfg, db: deps.db, idp: deps.idp, passwordSignIn: Boolean(deps.passwords) }),
+      ...(deps.passwords ? [(app: FastifyInstance) => registerPasswordAuthRoutes(app, { cfg: deps.cfg, passwords: deps.passwords! })] : []),
       (app) => registerAdminTenantRoutes(app, { db: deps.db, idp: deps.idp }),
-      (app) => registerTeamRoutes(app, { db: deps.db, idp: deps.idp }),
+      (app) => registerTeamRoutes(app, { db: deps.db, idp: deps.idp, passwords: deps.passwords }),
     ],
   });
 }

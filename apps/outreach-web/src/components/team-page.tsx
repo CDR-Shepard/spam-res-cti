@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Invite, InvitesResponse, TeamMember, TeamResponse, type RoleSlug } from '@cti/contracts';
+import { PasswordLoginsCard } from '@/components/password-logins-card';
 import { PageHeader } from '@/components/layout/page-header';
 import { StatusBadge } from '@/components/layout/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -70,6 +71,7 @@ export function TeamPage() {
           )}
         </CardContent>
       </Card>
+      {isAdmin && <PasswordLoginsCard />}
       {isAdmin && (
         <Card>
           <CardHeader><CardTitle>Invites</CardTitle></CardHeader>

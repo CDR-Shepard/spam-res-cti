@@ -46,7 +46,7 @@ describe('TeamPage', () => {
     });
     renderWithProviders(<TeamPage />, { isAdmin: true });
     await screen.findByText(/no pending invites/i);
-    await userEvent.type(screen.getByLabelText(/email/i), 'x@gg.co');
+    await userEvent.type(screen.getByLabelText('Email'), 'x@gg.co');
     await userEvent.click(screen.getByRole('button', { name: /send invite/i }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/team/invites')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ email: 'x@gg.co', role: 'member' });

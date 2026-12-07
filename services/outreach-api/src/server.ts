@@ -34,6 +34,8 @@ import { registerAiCallSettingsRoutes } from './routes/ai-call-settings.js';
 import { registerAiCallRoutes } from './routes/ai-calls.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerSalesforceAuthRoutes } from './routes/auth-salesforce.js';
+import { registerPasswordAuthRoutes } from './routes/auth-password.js';
+import { dbPasswordLoginStore } from './auth/password-login-store.js';
 import { registerCallPlanRoutes } from './routes/call-plans.js';
 import { registerCampaignSelectionRoutes } from './routes/campaign-selection.js';
 import { registerCampaignRoutes } from './routes/campaigns.js';
@@ -191,16 +193,18 @@ async function main(): Promise<void> {
   // The sidebar's version tag: this process's commit and start time, and cti-api's commit read from its /healthz.
   const build = currentBuild();
   const ctiCommit = ctiCommitReader({ baseUrl: cfg.CTI_INTERNAL_URL });
+  const passwords = { store: dbPasswordLoginStore(db) };
   const app = await buildApp({
     cfg,
     build,
     spaDist: SPA_DIST,
     readiness: async () => ({ dbOk: await dbOk(), jobsOk: runner.isHealthy() }),
     apiRoutes: [
-      (scope) => registerAuthRoutes(scope, { cfg, db, idp }),
+      (scope) => registerAuthRoutes(scope, { cfg, db, idp, passwordSignIn: true }),
       (scope) => registerSalesforceAuthRoutes(scope, { cfg, db, signIn: salesforceSignIn }),
+      (scope) => registerPasswordAuthRoutes(scope, { cfg, passwords }),
       (scope) => registerAdminTenantRoutes(scope, { db, idp }),
-      (scope) => registerTeamRoutes(scope, { db, idp }),
+      (scope) => registerTeamRoutes(scope, { db, idp, passwords }),
       (scope) => registerConnectionRoutes(scope, { db, cfg, clients }),
       (scope) => registerCampaignRoutes(scope, { db, clients }),
       (scope) => registerCampaignSelectionRoutes(scope, { db, clients, cache: memberCache }),

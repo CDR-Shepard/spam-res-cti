@@ -2,16 +2,22 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { humanUserById, humanUsersInOrg } from '@cti/auth';
-import { InviteRequest, RoleSlug, UpdateTeamMemberRequest, type Invite, type InvitesResponse, type TeamMember } from '@cti/contracts';
+import { InviteRequest, PasswordLoginsRequest, RoleSlug, UpdateTeamMemberRequest, type Invite, type InvitesResponse, type PasswordLoginsResponse, type TeamMember } from '@cti/contracts';
 import { schema, type Db } from '@cti/db';
 import type { IdentityInvite, IdentityProvider } from '../auth/identity-provider.js';
+import { grantPasswordLogins, type PasswordDeps } from '../auth/password-login.js';
 import { sendError } from '../http/errors.js';
 import { requireAdmin, requireContext, type RequestContext } from '../tenancy/scope.js';
 
 export interface TeamRouteDeps {
   db: Db;
   idp: IdentityProvider | null;
+  /** Email and password sign-in; absent = the route answers 503. */
+  passwords?: PasswordDeps;
 }
+
+/** Each starter password costs a slow hash per person: a handful of requests a minute is plenty. */
+const PASSWORD_LOGINS_RATE_LIMIT = { max: 6, timeWindow: '1 minute' };
 
 type UserRow = { id: string; email: string; displayName: string | null; isAdmin: boolean; powerDialerEnabled: boolean; externalAuthId: string | null };
 
@@ -101,5 +107,18 @@ export async function registerTeamRoutes(app: FastifyInstance, deps: TeamRouteDe
       .returning({ id: schema.users.id, email: schema.users.email, displayName: schema.users.displayName, isAdmin: schema.users.isAdmin, powerDialerEnabled: schema.users.powerDialerEnabled, externalAuthId: schema.users.externalAuthId });
     if (!updated) return sendError(reply, 404, 'MEMBER_NOT_FOUND', 'No such team member');
     return toMember(updated);
+  });
+
+  app.post('/team/password-logins', { config: { rateLimit: PASSWORD_LOGINS_RATE_LIMIT } }, async (req, reply) => {
+    const ctx = await requireContext(db, req, reply);
+    if (!ctx || !requireAdmin(ctx, reply)) return;
+    if (!deps.passwords) return sendError(reply, 503, 'SIGN_IN_DISABLED', 'Email and password sign-in is not set up on this server');
+    const body = PasswordLoginsRequest.safeParse(req.body);
+    if (!body.success) return sendError(reply, 400, 'VALIDATION', 'Enter valid email addresses and a starter password of at least 10 characters.', body.error.flatten());
+    const onError = (email: string, err: unknown) => req.log.error({ orgId: ctx.orgId, email, err: (err as Error).message }, 'team: password login failed');
+    const results = await grantPasswordLogins({ ...deps.passwords, onError }, { userId: ctx.session.userId, orgId: ctx.orgId, isSuperAdmin: ctx.session.isSuperAdmin }, body.data.emails, body.data.password);
+    // Who got a login and from whom; never the password.
+    req.log.info({ orgId: ctx.orgId, by: ctx.session.userId, results }, 'team: password logins granted');
+    return { results } satisfies PasswordLoginsResponse;
   });
 }

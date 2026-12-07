@@ -243,8 +243,8 @@ describe('GET /api/auth/providers', () => {
   it('10: says which sign-in buttons to show, with no session required', async () => {
     const both = await app.inject({ method: 'GET', url: '/api/auth/providers' });
     expect(both.statusCode).toBe(200);
-    expect(both.json()).toEqual({ salesforce: true, workos: false });
+    expect(both.json()).toEqual({ salesforce: true, workos: false, password: false });
     await boot(testConfig());
-    expect((await app.inject({ method: 'GET', url: '/api/auth/providers' })).json()).toEqual({ salesforce: false, workos: false });
+    expect((await app.inject({ method: 'GET', url: '/api/auth/providers' })).json()).toEqual({ salesforce: false, workos: false, password: false });
   });
 });

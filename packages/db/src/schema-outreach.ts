@@ -428,3 +428,6 @@ export * from './schema-outreach-ai-test-phones.js';
 
 // Sam's email channel and the per-seller conversation (migration 0062): conversations, timeline events, the email outbox, suppressions and Resend webhooks.
 export * from './schema-outreach-conversations.js';
+
+// Email and password sign-in (migration 0063).
+export * from './schema-outreach-password-logins.js';

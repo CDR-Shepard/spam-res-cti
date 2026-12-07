@@ -24,6 +24,8 @@ export interface AuthRouteDeps {
   db: Db;
   /** null when WorkOS is not configured: the browser-facing sign-in routes redirect to `/sign-in?error=sign_in_disabled`. */
   idp: IdentityProvider | null;
+  /** true when the email and password routes (routes/auth-password.ts) are registered: the sign-in page shows the form. */
+  passwordSignIn?: boolean;
 }
 
 const StartQuery = z.object({ returnTo: z.string().refine(isSafeReturnTo).optional() });
@@ -46,7 +48,7 @@ async function userAndTenant(db: Db, session: SessionUser) {
 export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): Promise<void> {
   const { cfg, db, idp } = deps;
 
-  app.get('/auth/providers', async (): Promise<AuthProviders> => ({ salesforce: cfg.salesforceSignInEnabled, workos: cfg.workosEnabled }));
+  app.get('/auth/providers', async (): Promise<AuthProviders> => ({ salesforce: cfg.salesforceSignInEnabled, workos: cfg.workosEnabled, password: deps.passwordSignIn ?? false }));
 
   app.get('/auth/workos/start', async (req, reply) => {
     // Reached by `window.location.assign(...)` — a top-level navigation, like the
