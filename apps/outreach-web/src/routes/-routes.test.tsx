@@ -179,7 +179,7 @@ describe('outreach pages', () => {
     await router.navigate({ to: '/campaigns' });
     expect(await screen.findByRole('heading', { name: 'Campaigns' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Team', 'Voice picker', 'Test a record', 'Testing', 'Agent prompt', 'Settings']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Preview a call', 'Voice picker', 'Agent prompts', 'Team', 'Settings']);
     expect(router.state.matches.map((m) => m.routeId)).toEqual(['__root__', '/_authenticated', '/_authenticated/campaigns/']);
   });
 
@@ -216,7 +216,7 @@ describe('outreach pages', () => {
   it('/test-record keeps a uuid ?id= and drops anything else', async () => {
     const router = await signedInAppAt({ '/api/record-tests': { items: [] } });
     await router.navigate({ to: '/test-record', search: { id: 'not-a-uuid' } as never });
-    expect(await screen.findByRole('heading', { name: 'Test a record' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Preview a call' })).toBeInTheDocument();
     expect(await screen.findByText('No tests yet.')).toBeInTheDocument();
     // The bad id never reaches the page: no test is read and none is shown.
     expect(vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes('not-a-uuid'))).toEqual([]);

@@ -19,24 +19,25 @@ const recent = {
   ],
 };
 
-describe('Test a record: who sees it', () => {
+describe('Preview a call: who sees it', () => {
   it('a rep has no nav link and the page only says it is for admins', async () => {
     const calls = stubApi({});
     renderWithRouter(<AppShell><RecordTestPage id={null} onOpen={() => {}} /></AppShell>);
     expect(await screen.findByText('Only admins can test records.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Test a record' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Preview a call' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(INPUT)).not.toBeInTheDocument();
-    expect(calls).toEqual([]);
+    // The page itself asks for nothing; the shell's nav reads the Salesforce status.
+    expect(calls.map((c) => c.url).filter((u) => u !== '/api/connections/salesforce')).toEqual([]);
   });
 
   it('an admin has the nav link', async () => {
     stubApi({ [LIST]: { items: [] } });
     renderWithRouter(<AppShell><p>x</p></AppShell>, { isAdmin: true });
-    expect(await screen.findByRole('link', { name: 'Test a record' })).toHaveAttribute('href', '/test-record');
+    expect(await screen.findByRole('link', { name: 'Preview a call' })).toHaveAttribute('href', '/test-record');
   });
 });
 
-describe('Test a record: the form', () => {
+describe('Preview a call: the form', () => {
   it('an Account Id shows the words and keeps the button off', async () => {
     stubApi({ [LIST]: { items: [] } });
     renderWithProviders(<RecordTestPage id={null} onOpen={() => {}} />, { isAdmin: true });
@@ -72,7 +73,7 @@ describe('Test a record: the form', () => {
   });
 });
 
-describe('Test a record: recent tests', () => {
+describe('Preview a call: recent tests', () => {
   it("lists the tenant's latest with time, name, object, status and who ran it; a click opens one", async () => {
     const onOpen = vi.fn();
     stubApi({ [LIST]: recent });

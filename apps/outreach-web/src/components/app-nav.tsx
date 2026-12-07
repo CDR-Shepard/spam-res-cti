@@ -1,24 +1,40 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, PhoneIncoming, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
+import { AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, ScrollText, Settings, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
+import { useSalesforceDown } from '@/lib/salesforce-status';
 import { cn } from '@/lib/utils';
 import { TenantSwitcher } from './tenant-switcher';
 
-interface NavItem { to: '/' | '/campaigns' | '/review' | '/team' | '/voices' | '/test-record' | '/testing' | '/settings/agent-prompt' | '/settings/connections'; label: string; icon: LucideIcon; exact?: boolean; adminOnly?: boolean }
+type NavPath = '/' | '/campaigns' | '/review' | '/team' | '/voices' | '/test-record' | '/settings/agent-prompt' | '/settings/connections';
+interface NavItem { to: NavPath; label: string; icon: LucideIcon; exact?: boolean; adminOnly?: boolean; salesforce?: boolean }
+interface NavGroup { heading: string | null; items: readonly NavItem[] }
 
-/** The main nav, in the order the app has always had it. "Test a record", "Testing" and "Agent prompt" are for admins. */
-const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-  { to: '/campaigns', label: 'Campaigns', icon: Megaphone },
-  { to: '/review', label: 'Needs review', icon: Flag },
-  { to: '/team', label: 'Team', icon: Users },
-  { to: '/voices', label: 'Voice picker', icon: AudioLines },
-  { to: '/test-record', label: 'Test a record', icon: FlaskConical, adminOnly: true },
-  { to: '/testing', label: 'Testing', icon: PhoneIncoming, adminOnly: true },
-  { to: '/settings/agent-prompt', label: 'Agent prompt', icon: ScrollText, adminOnly: true },
-  { to: '/settings/connections', label: 'Settings', icon: Settings },
+/**
+ * The main nav, grouped by which calls a page is about. "Preview a call" and "Agent prompts" are for admins.
+ * `salesforce` marks a page that needs the workspace's Salesforce connection (lib/salesforce-status.ts lists the same
+ * paths). The inbound test-calls page (/testing) is left out on purpose for now: its route still exists.
+ */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { heading: null, items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, exact: true }] },
+  {
+    heading: 'Outbound calls',
+    items: [
+      { to: '/campaigns', label: 'Campaigns', icon: Megaphone, salesforce: true },
+      { to: '/review', label: 'Needs review', icon: Flag, salesforce: true },
+      { to: '/test-record', label: 'Preview a call', icon: FlaskConical, adminOnly: true, salesforce: true },
+    ],
+  },
+  { heading: 'Inbound calls', items: [{ to: '/voices', label: 'Voice picker', icon: AudioLines }] },
+  { heading: 'Inbound & outbound', items: [{ to: '/settings/agent-prompt', label: 'Agent prompts', icon: ScrollText, adminOnly: true }] },
+  {
+    heading: 'Workspace',
+    items: [
+      { to: '/team', label: 'Team', icon: Users },
+      { to: '/settings/connections', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
 const ITEM_CLASS = cn(
@@ -27,19 +43,33 @@ const ITEM_CLASS = cn(
   'data-[status=active]:bg-sidebar-accent data-[status=active]:font-semibold data-[status=active]:text-foreground data-[status=active]:shadow-[0_0_0_1px_var(--sidebar-border),0_1px_2px_rgb(15_15_14/0.05)]',
 );
 
+export const SALESFORCE_DOWN_HINT = 'Needs Salesforce, which is not connected right now';
+
 /** `onNavigate` lets the mobile drawer close itself once a link is picked. */
 export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
   const auth = useAuth();
   const isAdmin = Boolean(auth.user?.isAdmin || auth.user?.isSuperAdmin);
+  const salesforceDown = useSalesforceDown();
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => !item.adminOnly || isAdmin) })).filter((g) => g.items.length > 0);
   return (
-    <nav aria-label="Main" className="flex flex-col gap-0.5">
-      {NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin).map(({ to, label, icon: Icon, exact }) => (
-        <Link key={to} to={to} activeOptions={exact ? { exact: true } : undefined} className={ITEM_CLASS} onClick={onNavigate}>
-          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md transition-colors duration-150 group-data-[status=active]:bg-brand group-data-[status=active]:text-brand-foreground">
-            <Icon className="size-4" strokeWidth={1.9} />
-          </span>
-          {label}
-        </Link>
+    <nav aria-label="Main" className="flex flex-col gap-4">
+      {groups.map(({ heading, items }) => (
+        <div key={heading ?? 'top'} role={heading ? 'group' : undefined} aria-label={heading ?? undefined} className="flex flex-col gap-0.5">
+          {heading && <p aria-hidden className="px-2 pb-1 text-[11.5px] font-medium text-muted-foreground/80">{heading}</p>}
+          {items.map(({ to, label, icon: Icon, exact, salesforce }) => (
+            <Link key={to} to={to} activeOptions={exact ? { exact: true } : undefined} className={ITEM_CLASS} onClick={onNavigate}>
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md transition-colors duration-150 group-data-[status=active]:bg-brand group-data-[status=active]:text-brand-foreground">
+                <Icon className="size-4" strokeWidth={1.9} />
+              </span>
+              {label}
+              {salesforce && salesforceDown && (
+                <TriangleAlert role="img" aria-label={SALESFORCE_DOWN_HINT} className="ml-auto size-3.5 shrink-0 text-amber-600">
+                  <title>{SALESFORCE_DOWN_HINT}</title>
+                </TriangleAlert>
+              )}
+            </Link>
+          ))}
+        </div>
       ))}
     </nav>
   );

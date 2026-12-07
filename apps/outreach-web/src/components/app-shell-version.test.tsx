@@ -24,12 +24,12 @@ describe('AppShell sidebarFooter', () => {
     expect(within(signOut.parentElement!).getByText(/^Calls 8a398bc$/)).toBeInTheDocument();
   });
 
-  it('with no footer, the shell shows no version and asks for none', async () => {
+  it('with no footer, the shell shows no version and asks for none (only the Salesforce status the nav needs)', async () => {
     const calls = stubApi({});
     renderWithRouter(<AppShell><p>page</p></AppShell>);
     await screen.findByRole('button', { name: 'Sign out' });
     expect(screen.queryByText(/^App /)).not.toBeInTheDocument();
-    expect(calls).toEqual([]);
+    expect(calls.map((c) => c.url).filter((u) => u !== '/api/connections/salesforce')).toEqual([]);
   });
 
   it('the mobile drawer carries it too', async () => {

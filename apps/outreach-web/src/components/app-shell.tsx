@@ -3,6 +3,7 @@ import { Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { AccountPanel, MainNav, Wordmark } from './app-nav';
+import { SalesforceNotice } from './salesforce-notice';
 
 const SIDEBAR_WIDTH = 'md:pl-[232px]';
 
@@ -24,7 +25,7 @@ export function AppShell({ children, sidebarFooter }: { children: ReactNode; sid
       </div>
       <MobileBar sidebarFooter={sidebarFooter} />
       <main id="main" tabIndex={-1} className={`min-w-0 outline-none ${SIDEBAR_WIDTH}`}>
-        <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:px-10 md:pt-10">{children}</div>
+        <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-16 sm:px-6 md:px-10 md:pt-10"><SalesforceNotice />{children}</div>
       </main>
     </div>
   );

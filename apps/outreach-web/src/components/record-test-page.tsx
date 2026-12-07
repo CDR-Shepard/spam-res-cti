@@ -18,7 +18,7 @@ import { BROWSER_LOCK_WORDS, RecordTestPreview } from './record-test-preview';
 const INPUT_LABEL = 'Salesforce Lead or Opportunity Id, or its link';
 
 /**
- * Test a record (admins, plan 1E): paste a Lead or Opportunity Id or its Salesforce link and see how the AI would
+ * Preview a call (admins, plan 1E; "Test a record" until the nav was regrouped): paste a Lead or Opportunity Id or its Salesforce link and see how the AI would
  * approach the call, then run it to your phone or in the browser. Nothing is written to Salesforce.
  * `onOpen` shows a test (the route sets `?id=`).
  */
@@ -32,7 +32,7 @@ export function RecordTestPage({ id, onOpen }: { id: string | null; onOpen: (id:
     <div className="space-y-6">
       {locked && <LeaveGuard />}
       <PageHeader
-        title="Test a record"
+        title="Preview a call"
         description="See how the AI would approach a call to any Lead or Opportunity, then try the call yourself. Nothing is written to Salesforce."
       />
       <RecordForm onOpen={onOpen} locked={locked} />

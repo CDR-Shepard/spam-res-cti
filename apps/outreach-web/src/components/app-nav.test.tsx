@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { renderWithRouter } from '../test/render';
-import { MainNav, Wordmark } from './app-nav';
+import { stubApi } from '../test/stub-api';
+import { MainNav, SALESFORCE_DOWN_HINT, Wordmark } from './app-nav';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,44 +16,68 @@ describe('Wordmark', () => {
   });
 });
 
+const CONNECTION = 'GET /api/connections/salesforce';
+const connection = (connected: boolean) => ({ configured: true, connected, status: connected ? 'connected' : 'broken', instanceUrl: null, username: null, connectedAt: null, lastError: null, fieldMap: null });
+const linkNames = () => screen.getAllByRole('link').map((a) => a.textContent);
+
 describe('MainNav', () => {
-  it('shows an admin "Agent prompt" just before Settings', async () => {
+  it('groups an admin\'s pages by which calls they are about, under plain headings', async () => {
     renderWithRouter(<MainNav />, { isAdmin: true });
-    const link = await screen.findByRole('link', { name: 'Agent prompt' });
-    expect(link).toHaveAttribute('href', '/settings/agent-prompt');
-    expect(link.querySelector('svg.lucide-scroll-text')).toBeInTheDocument();
-    const names = screen.getAllByRole('link').map((a) => a.textContent);
-    expect(names.indexOf('Agent prompt')).toBe(names.indexOf('Settings') - 1);
+    await screen.findByRole('link', { name: 'Settings' });
+    const group = (name: string) => within(screen.getByRole('group', { name })).getAllByRole('link').map((a) => a.textContent);
+    expect(group('Outbound calls')).toEqual(['Campaigns', 'Needs review', 'Preview a call']);
+    expect(group('Inbound calls')).toEqual(['Voice picker']);
+    expect(group('Inbound & outbound')).toEqual(['Agent prompts']);
+    expect(group('Workspace')).toEqual(['Team', 'Settings']);
+    expect(linkNames()).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Preview a call', 'Voice picker', 'Agent prompts', 'Team', 'Settings']);
   });
 
-  it('shows an admin "Testing" between "Test a record" and "Agent prompt"', async () => {
+  it('keeps each page on its address and icon', async () => {
     renderWithRouter(<MainNav />, { isAdmin: true });
-    const link = await screen.findByRole('link', { name: 'Testing' });
-    expect(link).toHaveAttribute('href', '/testing');
-    expect(link.querySelector('svg.lucide-phone-incoming')).toBeInTheDocument();
-    const names = screen.getAllByRole('link').map((a) => a.textContent);
-    expect(names.indexOf('Test a record')).toBe(names.indexOf('Testing') - 1);
-    expect(names.indexOf('Agent prompt')).toBe(names.indexOf('Testing') + 1);
+    const expected: Array<[string, string, string]> = [
+      ['Preview a call', '/test-record', 'svg.lucide-flask-conical'],
+      ['Voice picker', '/voices', 'svg.lucide-audio-lines'],
+      ['Agent prompts', '/settings/agent-prompt', 'svg.lucide-scroll-text'],
+    ];
+    for (const [name, href, icon] of expected) {
+      const link = await screen.findByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link.querySelector(icon)).toBeInTheDocument();
+    }
   });
 
-  it('shows "Voice picker" to everyone, right after Team', async () => {
+  it('someone who is not an admin sees no admin page, and no heading left empty', async () => {
     renderWithRouter(<MainNav />);
-    const link = await screen.findByRole('link', { name: 'Voice picker' });
-    expect(link).toHaveAttribute('href', '/voices');
-    expect(link.querySelector('svg.lucide-audio-lines')).toBeInTheDocument();
-    const names = screen.getAllByRole('link').map((a) => a.textContent);
-    expect(names.indexOf('Voice picker')).toBe(names.indexOf('Team') + 1);
+    await screen.findByRole('link', { name: 'Settings' });
+    expect(linkNames()).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Voice picker', 'Team', 'Settings']);
+    expect(screen.queryByRole('group', { name: 'Inbound & outbound' })).not.toBeInTheDocument();
   });
 
-  it('never shows "Testing" to someone who is not an admin', async () => {
-    renderWithRouter(<MainNav />);
-    expect(await screen.findByRole('link', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Testing' })).not.toBeInTheDocument();
+  it('the inbound test-calls page is not in the menu for anyone, for now', async () => {
+    renderWithRouter(<MainNav />, { isAdmin: true });
+    await screen.findByRole('link', { name: 'Settings' });
+    expect(document.querySelector('a[href="/testing"]')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /testing/i })).not.toBeInTheDocument();
   });
 
-  it('never shows "Agent prompt" to someone who is not an admin', async () => {
-    renderWithRouter(<MainNav />);
-    expect(await screen.findByRole('link', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Agent prompt' })).not.toBeInTheDocument();
+  it('while Salesforce is down, marks exactly the pages that need it', async () => {
+    stubApi({ [CONNECTION]: connection(false) });
+    renderWithRouter(<MainNav />, { isAdmin: true });
+    const marks = await screen.findAllByRole('img', { name: SALESFORCE_DOWN_HINT });
+    expect(marks.map((m) => m.closest('a')?.getAttribute('href'))).toEqual(['/campaigns', '/review', '/test-record']);
+  });
+
+  it('marks nothing while Salesforce works, and nothing when the status cannot be read', async () => {
+    stubApi({ [CONNECTION]: connection(true) });
+    const first = renderWithRouter(<MainNav />, { isAdmin: true });
+    await screen.findByRole('link', { name: 'Settings' });
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(screen.queryByRole('img', { name: SALESFORCE_DOWN_HINT })).not.toBeInTheDocument();
+    first.unmount();
+    stubApi({});
+    renderWithRouter(<MainNav />, { isAdmin: true });
+    await screen.findByRole('link', { name: 'Settings' });
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    expect(screen.queryByRole('img', { name: SALESFORCE_DOWN_HINT })).not.toBeInTheDocument();
   });
 });
