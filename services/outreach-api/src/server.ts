@@ -36,6 +36,10 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerSalesforceAuthRoutes } from './routes/auth-salesforce.js';
 import { registerPasswordAuthRoutes } from './routes/auth-password.js';
 import { registerVoicePickRoutes } from './routes/voice-picks.js';
+import { registerTestCallRoutes } from './routes/test-calls.js';
+import { httpRetellApi } from './retell/client.js';
+import { createTestCallService } from './test-calls/service.js';
+import { dbTestCallStore } from './test-calls/store.js';
 import { dbVoicePickStore } from './voice-picks/store.js';
 import { dbPasswordLoginStore } from './auth/password-login-store.js';
 import { registerCallPlanRoutes } from './routes/call-plans.js';
@@ -196,6 +200,11 @@ async function main(): Promise<void> {
   const build = currentBuild();
   const ctiCommit = ctiCommitReader({ baseUrl: cfg.CTI_INTERNAL_URL });
   const passwords = { store: dbPasswordLoginStore(db) };
+  // Test calls: browser calls to the inbound agent on Retell. Without the key and the agent id the page says it is not set up.
+  const testCallStore = dbTestCallStore(db);
+  const testCalls = cfg.RETELL_API_KEY && cfg.RETELL_AGENT_ID
+    ? createTestCallService({ retell: httpRetellApi(cfg.RETELL_API_KEY), agentId: cfg.RETELL_AGENT_ID, store: testCallStore })
+    : null;
   const app = await buildApp({
     cfg,
     build,
@@ -208,6 +217,7 @@ async function main(): Promise<void> {
       (scope) => registerAdminTenantRoutes(scope, { db, idp }),
       (scope) => registerTeamRoutes(scope, { db, idp, passwords }),
       (scope) => registerVoicePickRoutes(scope, { db, store: dbVoicePickStore(db) }),
+      (scope) => registerTestCallRoutes(scope, { db, store: testCallStore, service: testCalls }),
       (scope) => registerConnectionRoutes(scope, { db, cfg, clients }),
       (scope) => registerCampaignRoutes(scope, { db, clients }),
       (scope) => registerCampaignSelectionRoutes(scope, { db, clients, cache: memberCache }),

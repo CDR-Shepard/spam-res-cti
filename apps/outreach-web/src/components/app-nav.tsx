@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowRightLeft, AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, PhoneCall, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { useSalesforceDown } from '@/lib/salesforce-status';
 import { cn } from '@/lib/utils';
 import { TenantSwitcher } from './tenant-switcher';
 
-type NavPath = '/' | '/campaigns' | '/review' | '/team' | '/voices' | '/test-record' | '/settings/agent-prompt' | '/settings/connections';
+type NavPath = '/' | '/campaigns' | '/review' | '/team' | '/voices' | '/test-calls' | '/test-record' | '/settings/agent-prompt' | '/settings/connections';
 interface NavItem { to: NavPath; label: string; icon: LucideIcon; exact?: boolean; adminOnly?: boolean; salesforce?: boolean }
 interface NavGroup { heading: string | null; items: readonly NavItem[] }
 
@@ -26,7 +26,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/test-record', label: 'Preview a call', icon: FlaskConical, adminOnly: true, salesforce: true },
     ],
   },
-  { heading: 'Inbound calls', items: [{ to: '/voices', label: 'Voice picker', icon: AudioLines }] },
+  {
+    heading: 'Inbound calls',
+    items: [
+      { to: '/voices', label: 'Voice picker', icon: AudioLines },
+      { to: '/test-calls', label: 'Test calls', icon: PhoneCall },
+    ],
+  },
   { heading: 'Inbound & outbound', items: [{ to: '/settings/agent-prompt', label: 'Agent prompts', icon: ScrollText, adminOnly: true }] },
   {
     heading: 'Workspace',

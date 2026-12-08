@@ -26,10 +26,10 @@ describe('MainNav', () => {
     await screen.findByRole('link', { name: 'Settings' });
     const group = (name: string) => within(screen.getByRole('group', { name })).getAllByRole('link').map((a) => a.textContent);
     expect(group('Outbound calls')).toEqual(['Campaigns', 'Needs review', 'Preview a call']);
-    expect(group('Inbound calls')).toEqual(['Voice picker']);
+    expect(group('Inbound calls')).toEqual(['Voice picker', 'Test calls']);
     expect(group('Inbound & outbound')).toEqual(['Agent prompts']);
     expect(group('Workspace')).toEqual(['Team', 'Settings']);
-    expect(linkNames()).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Preview a call', 'Voice picker', 'Agent prompts', 'Team', 'Settings']);
+    expect(linkNames()).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Preview a call', 'Voice picker', 'Test calls', 'Agent prompts', 'Team', 'Settings']);
   });
 
   it('keeps each page on its address and icon', async () => {
@@ -49,7 +49,7 @@ describe('MainNav', () => {
   it('someone who is not an admin sees no admin page, and no heading left empty', async () => {
     renderWithRouter(<MainNav />);
     await screen.findByRole('link', { name: 'Settings' });
-    expect(linkNames()).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Voice picker', 'Team', 'Settings']);
+    expect(linkNames()).toEqual(['Dashboard', 'Campaigns', 'Needs review', 'Voice picker', 'Test calls', 'Team', 'Settings']);
     expect(screen.queryByRole('group', { name: 'Inbound & outbound' })).not.toBeInTheDocument();
   });
 

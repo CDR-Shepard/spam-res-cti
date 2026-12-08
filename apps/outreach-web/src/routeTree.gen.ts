@@ -14,6 +14,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
+import { Route as AuthenticatedTestCallsRouteImport } from './routes/_authenticated/test-calls'
 import { Route as AuthenticatedTestRecordRouteImport } from './routes/_authenticated/test-record'
 import { Route as AuthenticatedTestingRouteImport } from './routes/_authenticated/testing'
 import { Route as AuthenticatedVoicesRouteImport } from './routes/_authenticated/voices'
@@ -47,6 +48,11 @@ const AuthenticatedReviewRoute = AuthenticatedReviewRouteImport.update({
 const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
   id: '/team',
   path: '/team',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedTestCallsRoute = AuthenticatedTestCallsRouteImport.update({
+  id: '/test-calls',
+  path: '/test-calls',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedTestRecordRoute = AuthenticatedTestRecordRouteImport.update({
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/review': typeof AuthenticatedReviewRoute
   '/team': typeof AuthenticatedTeamRoute
+  '/test-calls': typeof AuthenticatedTestCallsRoute
   '/test-record': typeof AuthenticatedTestRecordRoute
   '/testing': typeof AuthenticatedTestingRoute
   '/voices': typeof AuthenticatedVoicesRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/review': typeof AuthenticatedReviewRoute
   '/team': typeof AuthenticatedTeamRoute
+  '/test-calls': typeof AuthenticatedTestCallsRoute
   '/test-record': typeof AuthenticatedTestRecordRoute
   '/testing': typeof AuthenticatedTestingRoute
   '/voices': typeof AuthenticatedVoicesRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
+  '/_authenticated/test-calls': typeof AuthenticatedTestCallsRoute
   '/_authenticated/test-record': typeof AuthenticatedTestRecordRoute
   '/_authenticated/testing': typeof AuthenticatedTestingRoute
   '/_authenticated/voices': typeof AuthenticatedVoicesRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/review'
     | '/team'
+    | '/test-calls'
     | '/test-record'
     | '/testing'
     | '/voices'
@@ -178,6 +188,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/review'
     | '/team'
+    | '/test-calls'
     | '/test-record'
     | '/testing'
     | '/voices'
@@ -195,6 +206,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/_authenticated/review'
     | '/_authenticated/team'
+    | '/_authenticated/test-calls'
     | '/_authenticated/test-record'
     | '/_authenticated/testing'
     | '/_authenticated/voices'
@@ -249,6 +261,13 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/team'
       preLoaderRoute: typeof AuthenticatedTeamRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/test-calls': {
+      id: '/_authenticated/test-calls'
+      path: '/test-calls'
+      fullPath: '/test-calls'
+      preLoaderRoute: typeof AuthenticatedTestCallsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/test-record': {
@@ -327,6 +346,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
+  AuthenticatedTestCallsRoute: typeof AuthenticatedTestCallsRoute
   AuthenticatedTestRecordRoute: typeof AuthenticatedTestRecordRoute
   AuthenticatedTestingRoute: typeof AuthenticatedTestingRoute
   AuthenticatedVoicesRoute: typeof AuthenticatedVoicesRoute
@@ -342,6 +362,7 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
+  AuthenticatedTestCallsRoute: AuthenticatedTestCallsRoute,
   AuthenticatedTestRecordRoute: AuthenticatedTestRecordRoute,
   AuthenticatedTestingRoute: AuthenticatedTestingRoute,
   AuthenticatedVoicesRoute: AuthenticatedVoicesRoute,

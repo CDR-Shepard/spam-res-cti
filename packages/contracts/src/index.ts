@@ -9,6 +9,8 @@ export * from './review.js';
 export * from './session.js';
 export * from './team.js';
 export * from './voice-picks.js';
+export * from './voice-catalog.js';
+export * from './test-calls.js';
 export * from './tenant.js';
 export * from './ai-calls.js';
 export * from './appointments.js';

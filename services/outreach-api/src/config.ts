@@ -68,6 +68,10 @@ const schema = z.object({
   OUTREACH_INTERNAL_SECRET: z.string().min(32).optional(),
   /** Google Maps (Geocoding + Routes) for Sam's booking: property county and rep drive times. Unset = no maps; booking offers no times. */
   GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
+  /** Retell (the inbound agent's platform): the Test calls page runs browser calls on it. Unset = the page says calls are not set up. */
+  RETELL_API_KEY: z.string().min(1).optional(),
+  /** The Retell agent that answers the inbound number; a test call is that agent with the chosen voice and prompt. */
+  RETELL_AGENT_ID: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, 'RETELL_AGENT_ID must be the agent id from Retell (letters, digits, _ and -)').optional(),
   /**
    * Plan 1D: the default "High-priority appointments go to" list, comma-separated Salesforce User ids (005…), in order. Used
    * until a tenant saves its own list in the AI calls settings card. Production: Grant Golden. Empty (the default) = no

@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { BrowserCall } from '@cti/contracts';
+import { renderWithProviders } from '../test/render';
+import type { LiveCallHooks } from '../lib/test-call-session';
+import { TestCallsPage } from './test-calls-page';
+
+/** The browser call itself is Retell's library; here it is a stand-in the test drives. */
+const live = vi.hoisted(() => ({ joined: [] as string[], hooks: null as LiveCallHooks | null, end: vi.fn(async () => {}), mute: vi.fn(), unmute: vi.fn() }));
+vi.mock('../lib/test-call-session', () => ({
+  joinTestCall: (id: string, hooks: LiveCallHooks) => {
+    live.joined.push(id);
+    live.hooks = hooks;
+    return { end: live.end, mute: live.mute, unmute: live.unmute };
+  },
+}));
+
+interface Sent { url: string; method: string; body: unknown }
+interface FakeServer { setup: unknown; picks: string[]; calls: BrowserCall[]; failCreate: boolean }
+let server: FakeServer;
+let sent: Sent[];
+const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const aCall = (over: Partial<BrowserCall> = {}): BrowserCall => ({
+  id: 'c1', userId: 'U1', by: 'Admin', mine: true, pending: false, voiceId: null, prompt: 'You are Alex.', status: 'ended', durationMs: 65_000, transcript: [{ role: 'agent', content: 'Hi, this is Alex.' }, { role: 'user', content: 'I want to sell.' }],
+  recordingUrl: 'https://rec/c1.wav', endReason: 'user_hangup', notes: '', createdAt: new Date().toISOString(), ...over,
+});
+
+beforeEach(() => {
+  live.joined = [];
+  live.hooks = null;
+  live.end.mockClear(); live.mute.mockClear(); live.unmute.mockClear();
+  server = { setup: { ready: true, problem: null, livePrompt: 'You are Alex.' }, picks: ['siren'], calls: [], failCreate: false };
+  sent = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, '');
+    const method = init?.method ?? 'GET';
+    const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
+    sent.push({ url, method, body });
+    if (url === '/api/test-calls/setup') return jsonResponse(200, server.setup);
+    if (url === '/api/voice-picks') return jsonResponse(200, { picks: server.picks });
+    if (url === '/api/test-calls' && method === 'GET') return jsonResponse(200, { calls: server.calls.filter((c) => c.mine) });
+    if (url === '/api/test-calls?scope=everyone') return jsonResponse(200, { calls: server.calls });
+    if (url === '/api/test-calls' && method === 'POST') {
+      if (server.failCreate) return jsonResponse(503, { error: 'Test calls are not set up yet: the Retell key has not been added.', code: 'NOT_SET_UP' });
+      const made = aCall({ id: 'new1', status: 'created', durationMs: null, transcript: null, recordingUrl: null, endReason: null, ...(body as object) });
+      server.calls = [made, ...server.calls];
+      return jsonResponse(201, { call: made });
+    }
+    const id = url.replace('/api/test-calls/', '');
+    const found = server.calls.find((c) => c.id === id);
+    if (!found) return jsonResponse(404, { error: 'nf', code: 'NOT_FOUND' });
+    if (method === 'PATCH') {
+      server.calls = server.calls.map((c) => (c.id === id ? { ...c, notes: (body as { notes: string }).notes } : c));
+      return jsonResponse(200, { call: server.calls.find((c) => c.id === id) });
+    }
+    return jsonResponse(200, { call: found });
+  }));
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+const promptBox = () => screen.getByLabelText('Prompt') as HTMLTextAreaElement;
+
+describe('TestCallsPage', () => {
+  it('starts with the live prompt and the live voice, with the person\'s starred voices listed first', async () => {
+    renderWithProviders(<TestCallsPage />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    const voice = screen.getByLabelText('Voice') as HTMLSelectElement;
+    expect(voice.value).toBe('');
+    const starred = await screen.findByRole('group', { name: 'Your starred voices' });
+    expect(within(starred).getAllByRole('option').map((o) => o.textContent)).toEqual(['Siren (Natural, Realistic and Conversational)']);
+    expect(within(screen.getByRole('group', { name: 'All other voices' })).getAllByRole('option')).toHaveLength(30);
+  });
+
+  it('saves the chosen voice and edited prompt, joins the call, and shows End and Mute while it runs', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.selectOptions(screen.getByLabelText('Voice'), 'siren');
+    await user.type(promptBox(), ' Be brief.');
+    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await waitFor(() => expect(live.joined).toEqual(['new1']));
+    expect(sent.find((s) => s.method === 'POST')!.body).toEqual({ voiceId: 'siren', prompt: 'You are Alex. Be brief.' });
+    act(() => live.hooks!.onStatus('live'));
+    expect(screen.getByText('You are on the call. Talk as a seller would.')).toBeInTheDocument();
+    expect(promptBox()).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Mute' }));
+    expect(live.mute).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Unmute' }));
+    expect(live.unmute).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'End call' }));
+    expect(live.end).toHaveBeenCalledTimes(1);
+    act(() => live.hooks!.onStatus('ended'));
+    expect(await screen.findByRole('button', { name: 'Start call' })).toBeEnabled();
+    expect(screen.getByText(/Call ended/)).toBeInTheDocument();
+  });
+
+  it('the live voice is sent as no voice at all', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await waitFor(() => expect(live.joined).toHaveLength(1));
+    expect(sent.find((s) => s.method === 'POST')!.body).toEqual({ voiceId: null, prompt: 'You are Alex.' });
+  });
+
+  it('shows what went wrong on the call (a blocked microphone) and when the call cannot be saved', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await waitFor(() => expect(live.hooks).not.toBeNull());
+    act(() => { live.hooks!.onError('The browser did not allow the microphone.'); live.hooks!.onStatus('ended'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('The browser did not allow the microphone.');
+    expect(screen.queryByText(/Call ended/)).toBeNull();
+    server.failCreate = true;
+    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/not set up yet/));
+    expect(live.joined).toHaveLength(1);
+  });
+
+  it('says why and keeps Start off when test calls are not set up', async () => {
+    server.setup = { ready: false, problem: 'Test calls are not set up yet: the Retell key has not been added.', livePrompt: null };
+    renderWithProviders(<TestCallsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('the Retell key has not been added');
+    expect(screen.getByRole('button', { name: 'Start call' })).toBeDisabled();
+  });
+
+  it('"Back to the live prompt" undoes the person\'s edits', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    expect(screen.queryByRole('button', { name: 'Back to the live prompt' })).toBeNull();
+    await user.type(promptBox(), ' More.');
+    await user.click(screen.getByRole('button', { name: 'Back to the live prompt' }));
+    expect(promptBox().value).toBe('You are Alex.');
+  });
+
+  it('hangs up when the page is left mid-call', async () => {
+    const user = userEvent.setup();
+    const view = renderWithProviders(<TestCallsPage />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await waitFor(() => expect(live.joined).toHaveLength(1));
+    view.unmount();
+    expect(live.end).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TestCallsPage: saved calls', () => {
+  it('a saved call opens to its recording, transcript, prompt and notes, and the notes save', async () => {
+    server.calls = [aCall()];
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage />);
+    const row = (await screen.findByRole('list', { name: 'Test calls' })).querySelector('li')!;
+    expect(row).toHaveTextContent('Live voice · Finished · 1:05');
+    await user.click(within(row).getByRole('button', { name: 'Open' }));
+    expect(within(row).getByLabelText('Call recording')).toHaveAttribute('src', 'https://rec/c1.wav');
+    expect(within(row).getByRole('list', { name: 'Transcript' })).toHaveTextContent('AlexHi, this is Alex.YouI want to sell.');
+    expect(within(row).getByText('You ended the call')).toBeInTheDocument();
+    expect(within(row).getByText('Prompt used')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Save notes' })).toBeDisabled();
+    await user.type(within(row).getByLabelText('Your notes'), 'Too fast.');
+    await user.click(within(row).getByRole('button', { name: 'Save notes' }));
+    await waitFor(() => expect(server.calls[0]!.notes).toBe('Too fast.'));
+    expect(await within(row).findByText('Saved')).toBeInTheDocument();
+  });
+
+  it('only an admin gets "Everyone\'s", which names who made each call and shows their notes read-only', async () => {
+    server.calls = [aCall({ id: 'c2', mine: false, by: 'Scott', userId: 'U2', voiceId: 'siren', notes: 'Sounded great.' })];
+    const user = userEvent.setup();
+    const view = renderWithProviders(<TestCallsPage />);
+    expect(await screen.findByText('You have not made a test call yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Everyone’s' })).toBeNull();
+    view.unmount();
+    renderWithProviders(<TestCallsPage />, { isAdmin: true });
+    await user.click(await screen.findByRole('button', { name: 'Everyone’s' }));
+    const row = (await screen.findByRole('list', { name: 'Test calls' })).querySelector('li')!;
+    expect(row).toHaveTextContent(/^Scott · /);
+    expect(row).toHaveTextContent('Siren (Natural, Realistic and Conversational) · Finished');
+    await user.click(within(row).getByRole('button', { name: 'Open' }));
+    expect(within(row).getByText('Sounded great.')).toBeInTheDocument();
+    expect(within(row).queryByLabelText('Your notes')).toBeNull();
+  });
+
+  it('a call that just ended is asked about until its recording arrives', async () => {
+    server.calls = [aCall({ recordingUrl: null, transcript: null, durationMs: null, pending: true })];
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage />);
+    const row = (await screen.findByRole('list', { name: 'Test calls' })).querySelector('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Open' }));
+    expect(within(row).getByText('The recording is on its way…')).toBeInTheDocument();
+    await waitFor(() => expect(sent.some((s) => s.url === '/api/test-calls/c1')).toBe(true));
+    server.calls = [aCall()];
+    await waitFor(() => expect(within(row).getByLabelText('Call recording')).toBeInTheDocument(), { timeout: 8_000 });
+  }, 12_000);
+});
