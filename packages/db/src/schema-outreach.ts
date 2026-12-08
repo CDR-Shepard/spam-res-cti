@@ -431,3 +431,6 @@ export * from './schema-outreach-conversations.js';
 
 // Email and password sign-in (migration 0063).
 export * from './schema-outreach-password-logins.js';
+
+// The Voice picker page's stars (migration 0064).
+export * from './schema-outreach-voice-picks.js';

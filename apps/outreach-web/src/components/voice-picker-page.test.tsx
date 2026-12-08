@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../test/render';
+import type { StubCall } from '../test/stub-api';
 import { voiceLabel, VOICES } from '../lib/voice-picker';
 
 /** The full label of a voice, by its id: what its buttons, the picks and the message call it. */
@@ -11,14 +12,35 @@ import { VoicePickerPage } from './voice-picker-page';
 let play: ReturnType<typeof vi.fn<() => Promise<void>>>;
 let pause: ReturnType<typeof vi.fn<() => void>>;
 
+/** A tiny stand-in for the picks API: it remembers what was saved, like the real one. */
+interface FakeServer { picks: string[]; everyone: unknown[]; failSave: boolean; failLoad: boolean }
+let server: FakeServer;
+let calls: StubCall[];
+const puts = (): unknown[] => calls.filter((c) => c.method === 'PUT').map((c) => (c.body as { picks: string[] }).picks);
+const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
 beforeEach(() => {
   play = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
   pause = vi.fn<() => void>();
   vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(play);
   vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(pause);
+  server = { picks: [], everyone: [], failSave: false, failLoad: false };
+  calls = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, '');
+    const method = init?.method ?? 'GET';
+    const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ url, method, body });
+    if (url === '/api/voice-picks/everyone') return jsonResponse(200, { people: server.everyone });
+    if (url !== '/api/voice-picks') return jsonResponse(404, { error: 'nf', code: 'NOT_FOUND' });
+    if (method === 'GET') return server.failLoad ? jsonResponse(500, { error: 'boom', code: 'INTERNAL' }) : jsonResponse(200, { picks: server.picks });
+    if (server.failSave) return jsonResponse(500, { error: 'boom', code: 'INTERNAL' });
+    server.picks = (body as { picks: string[] }).picks;
+    return jsonResponse(200, { picks: server.picks });
+  }));
 });
 
-afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('VoicePickerPage', () => {
   it('lists all 31 voices, each with its own play button and pick button, even where first names repeat', () => {
@@ -76,11 +98,11 @@ describe('VoicePickerPage', () => {
     expect(screen.queryByText('That clip would not play. Press play again.')).not.toBeInTheDocument();
   });
 
-  it('keeps picks in the order chosen and lets one be removed', async () => {
+  it('saves each star to the server as it is made, in the order chosen, and lets one be removed', async () => {
     const user = userEvent.setup();
     renderWithProviders(<VoicePickerPage />);
     const picks = screen.getByRole('region', { name: 'Your picks' });
-    expect(within(picks).getByText('None yet')).toBeInTheDocument();
+    expect(await within(picks).findByText('None yet')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: `Pick ${L('siren')}` }));
     await user.click(screen.getByRole('button', { name: `Pick ${L('jessica')}` }));
     expect(within(picks).getByText(`1. ${L('siren')}`)).toBeInTheDocument();
@@ -88,54 +110,85 @@ describe('VoicePickerPage', () => {
     await user.click(screen.getByRole('button', { name: `Remove ${L('siren')}` }));
     expect(within(picks).getByText(`1. ${L('jessica')}`)).toBeInTheDocument();
     expect(within(picks).queryByText(/Siren/)).not.toBeInTheDocument();
+    await waitFor(() => expect(puts()).toEqual([['siren'], ['siren', 'jessica'], ['jessica']]));
+    expect(await within(picks).findByText('Saved')).toBeInTheDocument();
   });
 
-  it('stops at three picks and says why', async () => {
-    const user = userEvent.setup();
+  it('shows the stars the server already holds for this person, and ignores a voice the page no longer lists', async () => {
+    server.picks = ['lauren', 'not-a-voice', 'eryn-2'];
     renderWithProviders(<VoicePickerPage />);
-    for (const id of ['jessica', 'dakota', 'hope']) await user.click(screen.getByRole('button', { name: `Pick ${L(id)}` }));
+    const picks = screen.getByRole('region', { name: 'Your picks' });
+    expect(await within(picks).findByText(`1. ${L('lauren')}`)).toBeInTheDocument();
+    expect(within(picks).getByText(`2. ${L('eryn-2')}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Remove ${L('lauren')}` })).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('stops at three picks and says why, without asking the server', async () => {
+    const user = userEvent.setup();
+    server.picks = ['jessica', 'dakota', 'hope'];
+    renderWithProviders(<VoicePickerPage />);
+    await screen.findByRole('button', { name: `Remove ${L('hope')}` });
     await user.click(screen.getByRole('button', { name: `Pick ${L('zuri')}` }));
     expect(screen.getByText('You can pick up to three. Remove one to add another.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Pick ${L('zuri')}` })).toHaveAttribute('aria-pressed', 'false');
+    expect(puts()).toEqual([]);
   });
 
-  it('remembers picks on this device and ignores saved names it does not know', () => {
-    localStorage.setItem('lead-specialist-voice-picks-v1', JSON.stringify(['lauren', 'not-a-voice', 'eryn-2']));
+  it('takes a star back and says so when the server does not save it', async () => {
+    const user = userEvent.setup();
+    server.failSave = true;
     renderWithProviders(<VoicePickerPage />);
     const picks = screen.getByRole('region', { name: 'Your picks' });
-    expect(within(picks).getByText(`1. ${L('lauren')}`)).toBeInTheDocument();
-    expect(within(picks).getByText(`2. ${L('eryn-2')}`)).toBeInTheDocument();
-  });
-
-  it('starts with no picks when what was saved is not readable', () => {
-    localStorage.setItem('lead-specialist-voice-picks-v1', '{broken');
-    renderWithProviders(<VoicePickerPage />);
-    expect(within(screen.getByRole('region', { name: 'Your picks' })).getByText('None yet')).toBeInTheDocument();
-  });
-
-  it('copies the picks as one line to send, and shows the line', async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    renderWithProviders(<VoicePickerPage />);
-    expect(screen.getByRole('button', { name: 'Copy my picks' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: `Pick ${L('hope')}` }));
+    await within(picks).findByText('None yet');
     await user.click(screen.getByRole('button', { name: `Pick ${L('ava')}` }));
-    await user.click(screen.getByRole('button', { name: 'Copy my picks' }));
-    const line = `My favorite voices for Alex: 1. ${L('hope')}, 2. ${L('ava')}`;
-    expect(writeText).toHaveBeenCalledWith(line);
-    expect(screen.getByRole('textbox', { name: 'Your picks as a message' })).toHaveValue(line);
-    expect(await screen.findByText('Copied. Paste it in a text or chat to send your picks.')).toBeInTheDocument();
-    vi.unstubAllGlobals();
+    expect(await screen.findByText('That star did not save. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Pick ${L('ava')}` })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(picks).getByText('None yet')).toBeInTheDocument();
   });
 
-  it('asks the listener to copy by hand when the clipboard is refused', async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+  it('does not let anyone star while their picks cannot be loaded, so nothing saved is overwritten', async () => {
+    server.failLoad = true;
     renderWithProviders(<VoicePickerPage />);
-    await user.click(screen.getByRole('button', { name: `Pick ${L('hope')}` }));
-    await user.click(screen.getByRole('button', { name: 'Copy my picks' }));
-    expect(await screen.findByText('Select the text above, copy it, and send it over.')).toBeInTheDocument();
-    vi.unstubAllGlobals();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your picks could not be loaded. Reload the page to star voices.');
+    expect(screen.getByRole('button', { name: `Pick ${L('ava')}` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: `Play ${L('ava')}` })).toBeEnabled();
+  });
+
+  it('has no copy button: nobody has to send their picks anywhere', async () => {
+    renderWithProviders(<VoicePickerPage />);
+    await screen.findByText('None yet');
+    expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('VoicePickerPage: everyone\'s picks', () => {
+  const everyone = [
+    { userId: 'U2', email: 'erick@gg.co', displayName: 'Erick', picks: ['siren', 'hope-2'] },
+    { userId: 'U3', email: 'scott@gg.co', displayName: null, picks: ['hope-2', 'gone-voice'] },
+  ];
+
+  it('an admin sees which voices are ahead and who starred which', async () => {
+    server.everyone = everyone;
+    renderWithProviders(<VoicePickerPage />, { isAdmin: true });
+    const tally = await screen.findByRole('list', { name: 'Most starred voices' });
+    expect(within(tally).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${L('hope-2')}2 stars`, `${L('siren')}1 star`, 'gone-voice1 star']);
+    const table = screen.getByRole('table', { name: 'Who starred which' });
+    const rows = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent));
+    expect(rows).toEqual([[`Erickerick@gg.co`, `${L('siren')}, ${L('hope-2')}`], ['scott@gg.co', `${L('hope-2')}, gone-voice`]]);
+  });
+
+  it('says so when nobody has starred anything yet', async () => {
+    renderWithProviders(<VoicePickerPage />, { isAdmin: true });
+    expect(await screen.findByText('Nobody has starred a voice yet.')).toBeInTheDocument();
+  });
+
+  it('someone who is not an admin sees no list and never asks for it', async () => {
+    server.everyone = everyone;
+    renderWithProviders(<VoicePickerPage />);
+    await screen.findByText('None yet');
+    expect(screen.queryByText('Everyone’s picks')).not.toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/voice-picks/everyone')).toBe(false);
   });
 });

@@ -35,6 +35,8 @@ import { registerAiCallRoutes } from './routes/ai-calls.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerSalesforceAuthRoutes } from './routes/auth-salesforce.js';
 import { registerPasswordAuthRoutes } from './routes/auth-password.js';
+import { registerVoicePickRoutes } from './routes/voice-picks.js';
+import { dbVoicePickStore } from './voice-picks/store.js';
 import { dbPasswordLoginStore } from './auth/password-login-store.js';
 import { registerCallPlanRoutes } from './routes/call-plans.js';
 import { registerCampaignSelectionRoutes } from './routes/campaign-selection.js';
@@ -205,6 +207,7 @@ async function main(): Promise<void> {
       (scope) => registerPasswordAuthRoutes(scope, { cfg, passwords }),
       (scope) => registerAdminTenantRoutes(scope, { db, idp }),
       (scope) => registerTeamRoutes(scope, { db, idp, passwords }),
+      (scope) => registerVoicePickRoutes(scope, { db, store: dbVoicePickStore(db) }),
       (scope) => registerConnectionRoutes(scope, { db, cfg, clients }),
       (scope) => registerCampaignRoutes(scope, { db, clients }),
       (scope) => registerCampaignSelectionRoutes(scope, { db, clients, cache: memberCache }),

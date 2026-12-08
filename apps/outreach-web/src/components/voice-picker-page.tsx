@@ -1,26 +1,48 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Pause, Play, Star } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
-import { clipUrl, loadPicks, MAX_PICKS, pickLabels, picksMessage, savePicks, togglePick, voiceLabel, VOICES, type Voice } from '@/lib/voice-picker';
-
-type CopyState = 'idle' | 'copied' | 'manual';
+import { clipUrl, getMyPicks, knownPicks, MAX_PICKS, pickLabels, saveMyPicks, togglePick, voiceLabel, voicePicksKeys, VOICES, type Voice } from '@/lib/voice-picker';
+import { EveryonesPicks } from './voice-picks-everyone';
 
 const LIMIT_NOTICE = 'You can pick up to three. Remove one to add another.';
 const PLAY_NOTICE = 'That clip would not play. Press play again.';
+const SAVE_NOTICE = 'That star did not save. Try again.';
+const LOAD_NOTICE = 'Your picks could not be loaded. Reload the page to star voices.';
 
 /**
- * Voice picker: the same three Alex lines spoken by each voice Alex (the inbound phone agent) could use. A listener plays them, stars up to
- * three, and copies the picks as one line to send back. Picks are remembered on this device only.
+ * Voice picker: the same three Alex lines spoken by each voice Alex (the inbound phone agent) could use. A listener plays them and stars up
+ * to three. Each star is saved to the server under the signed-in person as it is made, so an admin sees who picked which (the list at the
+ * bottom of the page): nobody has to send anything.
  */
 export function VoicePickerPage() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
-  const [picks, setPicks] = useState<string[]>(loadPicks);
   const [notice, setNotice] = useState('');
-  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const auth = useAuth();
+  const isAdmin = Boolean(auth.user?.isAdmin || auth.user?.isSuperAdmin);
+  const qc = useQueryClient();
+  const mine = useQuery({ queryKey: voicePicksKeys.mine, queryFn: getMyPicks, retry: false });
+  const picks = knownPicks(mine.data ?? []);
+  // `scope` sends the saves one at a time, in the order the stars were pressed: the last press is what the server ends up with.
+  const save = useMutation({
+    scope: { id: 'voice-picks' },
+    mutationFn: saveMyPicks,
+    onMutate: (next: string[]) => {
+      const before = qc.getQueryData<string[]>(voicePicksKeys.mine);
+      qc.setQueryData(voicePicksKeys.mine, next);
+      return { before };
+    },
+    onError: (_err, _next, context) => {
+      qc.setQueryData(voicePicksKeys.mine, context?.before);
+      setNotice(SAVE_NOTICE);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: voicePicksKeys.everyone }),
+  });
 
   // The clip the listener asked for last. A play() that is cut off by a switch or a pause rejects late; by then this
   // names another clip (or none), so that rejection is ignored and never clears the new clip or shows an error.
@@ -48,20 +70,15 @@ export function VoicePickerPage() {
     const next = togglePick(picks, id);
     if (next === null) { setNotice(LIMIT_NOTICE); return; }
     setNotice('');
-    setCopyState('idle');
-    setPicks(next);
-    savePicks(next);
+    save.mutate(next);
   };
-
-  const onCopy = () => {
-    navigator.clipboard.writeText(picksMessage(picks)).then(() => setCopyState('copied'), () => setCopyState('manual'));
-  };
+  const saveWords = save.isPending ? 'Saving…' : save.isSuccess ? 'Saved' : picks.length > 0 ? 'Saved' : '';
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Voice picker"
-        description="These are the most-used American women's voices we can put on Alex, the assistant that answers inbound calls. Every voice says the same three lines. Press play, star up to three you like, then copy your picks and send them over."
+        description="These are the most-used American women's voices we can put on Alex, the assistant that answers inbound calls. Every voice says the same three lines. Press play and star up to three you like. Your stars are saved as you go."
       />
       <audio
         ref={audioRef}
@@ -73,27 +90,15 @@ export function VoicePickerPage() {
       <section aria-label="Your picks" className="sticky top-2 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card px-5 py-4">
         <span className="text-sm font-semibold">Your picks</span>
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {picks.length === 0 && <span className="text-sm text-muted-foreground">None yet</span>}
+          {mine.isPending && <span className="text-sm text-muted-foreground">Loading…</span>}
+          {mine.isSuccess && picks.length === 0 && <span className="text-sm text-muted-foreground">None yet</span>}
           {pickLabels(picks).map((label) => (
             <span key={label} className="rounded-full bg-brand px-2.5 py-0.5 text-[13px] font-semibold text-brand-foreground">{label}</span>
           ))}
         </div>
-        <Button onClick={onCopy} disabled={picks.length === 0}>Copy my picks</Button>
+        {saveWords && !mine.isError && <span aria-live="polite" className="text-[13px] text-muted-foreground">{saveWords}</span>}
+        {mine.isError && <p role="alert" className="w-full text-sm font-medium text-destructive">{LOAD_NOTICE}</p>}
         {notice && <p role="status" className="w-full text-sm font-medium text-destructive">{notice}</p>}
-        {copyState !== 'idle' && (
-          <div className="flex w-full flex-col gap-1.5">
-            <textarea
-              readOnly
-              aria-label="Your picks as a message"
-              value={picksMessage(picks)}
-              onFocus={(e) => e.currentTarget.select()}
-              className="min-h-14 w-full rounded-lg border bg-background px-3 py-2 text-sm"
-            />
-            <p className="text-[13px] text-muted-foreground">
-              {copyState === 'copied' ? 'Copied. Paste it in a text or chat to send your picks.' : 'Select the text above, copy it, and send it over.'}
-            </p>
-          </div>
-        )}
       </section>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-2.5">
         {VOICES.map((voice) => (
@@ -105,6 +110,7 @@ export function VoicePickerPage() {
             picked={picks.includes(voice.id)}
             onPlay={() => onPlay(voice.id)}
             onPick={() => onPick(voice.id)}
+            canPick={mine.isSuccess}
           />
         ))}
       </div>
@@ -112,13 +118,14 @@ export function VoicePickerPage() {
         Every clip is the same greeting, a sympathetic reply and an appointment ask, so the only difference is the voice.
         A real phone call sounds a little rougher than these clips. You can pick up to {MAX_PICKS}.
       </p>
+      {isAdmin && <EveryonesPicks />}
     </div>
   );
 }
 
-interface VoiceRowProps { voice: Voice; playing: boolean; progress: number; picked: boolean; onPlay: () => void; onPick: () => void }
+interface VoiceRowProps { voice: Voice; playing: boolean; progress: number; picked: boolean; canPick: boolean; onPlay: () => void; onPick: () => void }
 
-function VoiceRow({ voice, playing, progress, picked, onPlay, onPick }: VoiceRowProps) {
+function VoiceRow({ voice, playing, progress, picked, canPick, onPlay, onPick }: VoiceRowProps) {
   const label = voiceLabel(voice);
   return (
     <div className={cn('flex min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2.5 transition-colors', playing && 'border-foreground/40 bg-muted', picked && 'border-foreground')}>
@@ -132,7 +139,7 @@ function VoiceRow({ voice, playing, progress, picked, onPlay, onPick }: VoiceRow
           <span className="block h-full bg-foreground" style={{ width: `${Math.round(progress * 100)}%` }} />
         </span>
       </div>
-      <Button variant="outline" size="icon" onClick={onPick} aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Pick'} ${label}`} className={cn(picked && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
+      <Button variant="outline" size="icon" onClick={onPick} disabled={!canPick} aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Pick'} ${label}`} className={cn(picked && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
         <Star aria-hidden fill={picked ? 'currentColor' : 'none'} />
       </Button>
     </div>

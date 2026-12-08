@@ -1,3 +1,6 @@
+import { VOICE_PICKS_MAX, VoicePicksEveryoneResponse, VoicePicksResponse, type VoicePicksPerson } from '@cti/contracts';
+import { api, json } from './api';
+
 /**
  * A phone voice the inbound agent (Alex) can use. `id` is also the clip's file name (/voices/<id>.mp3); every clip
  * says the same three Alex lines. `elevenLabsId` is the ElevenLabs library voice to import when one is chosen.
@@ -45,31 +48,29 @@ export const VOICES: readonly Voice[] = [
 /** Several voices share a first name, so buttons, picks and the message name a voice with its style. */
 export const voiceLabel = (voice: Voice): string => `${voice.name} (${voice.style})`;
 
-export const MAX_PICKS = 3;
-export const PICKS_STORAGE_KEY = 'lead-specialist-voice-picks-v1';
+export const MAX_PICKS = VOICE_PICKS_MAX;
 
 export const clipUrl = (id: string): string => `/voices/${id}.mp3`;
 
 const KNOWN_IDS = new Set(VOICES.map((v) => v.id));
 
-/** What was saved on this device, kept to known voices and the pick limit. Anything unreadable counts as no picks. */
-export function loadPicks(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PICKS_STORAGE_KEY) ?? '[]');
-    if (!Array.isArray(saved)) return [];
-    return saved.filter((id): id is string => typeof id === 'string' && KNOWN_IDS.has(id)).slice(0, MAX_PICKS);
-  } catch {
-    return [];
-  }
+/** What the server holds, kept to voices this page still lists (a voice dropped from the page is not shown as a pick). */
+export const knownPicks = (picks: readonly string[]): string[] => picks.filter((id) => KNOWN_IDS.has(id)).slice(0, MAX_PICKS);
+
+export const voicePicksKeys = { mine: ['voice-picks', 'mine'] as const, everyone: ['voice-picks', 'everyone'] as const };
+
+/** The signed-in person's own stars, kept on the server so an admin can see who picked which. */
+export async function getMyPicks(): Promise<string[]> {
+  return (await api('/api/voice-picks', VoicePicksResponse)).picks;
 }
 
-/** Saving is a convenience; a browser that refuses storage still lets the listener pick and copy. */
-export function savePicks(picks: readonly string[]): void {
-  try {
-    localStorage.setItem(PICKS_STORAGE_KEY, JSON.stringify(picks));
-  } catch {
-    // Storage is unavailable (private window, blocked site data): the picks stay on screen for this visit.
-  }
+export async function saveMyPicks(picks: readonly string[]): Promise<string[]> {
+  return (await api('/api/voice-picks', VoicePicksResponse, { method: 'PUT', body: json({ picks }) })).picks;
+}
+
+/** Admins: everyone who starred at least one voice. */
+export async function getEveryonesPicks(): Promise<VoicePicksPerson[]> {
+  return (await api('/api/voice-picks/everyone', VoicePicksEveryoneResponse)).people;
 }
 
 /** Adds the voice, or removes it when it is already picked. `null` means the limit is reached and nothing changed. */
@@ -83,5 +84,14 @@ const labelOf = (id: string): string => { const voice = VOICES.find((v) => v.id 
 
 export const pickLabels = (picks: readonly string[]): string[] => picks.map((id, i) => `${i + 1}. ${labelOf(id)}`);
 
-/** The one line a listener sends back. */
-export const picksMessage = (picks: readonly string[]): string => `My favorite voices for Alex: ${pickLabels(picks).join(', ')}`;
+export const labelOfVoice = labelOf;
+
+/** How many people starred each voice, most starred first (ties in the page's own order); voices nobody starred are left out. */
+export function tallyPicks(people: readonly VoicePicksPerson[]): Array<{ id: string; label: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const person of people) for (const id of new Set(person.picks)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const order = (id: string): number => { const i = VOICES.findIndex((v) => v.id === id); return i === -1 ? VOICES.length : i; };
+  return [...counts.entries()]
+    .map(([id, count]) => ({ id, label: labelOf(id), count }))
+    .sort((a, b) => b.count - a.count || order(a.id) - order(b.id));
+}
