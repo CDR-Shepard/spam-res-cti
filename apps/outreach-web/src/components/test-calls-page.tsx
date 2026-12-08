@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/outreach-words';
 import { joinTestCall, type LiveCall, type LiveStatus } from '@/lib/test-call-session';
-import { createTestCall, getTestCallSetup, testCallKeys } from '@/lib/test-calls';
+import { BETA_NOTICE, createTestCall, getTestCallSetup, TEST_CALLS_OPEN, testCallKeys } from '@/lib/test-calls';
 import { getMyPicks, knownPicks, voiceLabel, voicePicksKeys, VOICES } from '@/lib/voice-picker';
 import { TestCallList } from './test-call-list';
 
@@ -29,12 +29,12 @@ const PHASE_WORDS: Record<Phase, string> = {
  * Test calls: talk to Alex (the inbound agent) in the browser with a chosen voice and an edited prompt, instead of
  * changing the live agent and dialing its number. Every call is kept below with its recording, transcript and notes.
  */
-export function TestCallsPage() {
+export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
   const auth = useAuth();
   const isAdmin = Boolean(auth.user?.isAdmin || auth.user?.isSuperAdmin);
   const qc = useQueryClient();
-  const setup = useQuery({ queryKey: testCallKeys.setup, queryFn: getTestCallSetup, retry: false, staleTime: 60_000 });
-  const mine = useQuery({ queryKey: voicePicksKeys.mine, queryFn: getMyPicks, retry: false });
+  const setup = useQuery({ queryKey: testCallKeys.setup, queryFn: getTestCallSetup, retry: false, staleTime: 60_000, enabled: open });
+  const mine = useQuery({ queryKey: voicePicksKeys.mine, queryFn: getMyPicks, retry: false, enabled: open });
   const starred = knownPicks(mine.data ?? []);
   const livePrompt = setup.data?.livePrompt ?? null;
 
@@ -48,7 +48,7 @@ export function TestCallsPage() {
   const [watchId, setWatchId] = useState<string | null>(null);
   const liveRef = useRef<LiveCall | null>(null);
 
-  // Leaving the page hangs up: a call nobody is listening to would keep running (and costing) until it timed out.
+  // Leaving the page hangs up: a call nobody is listening to would keep running until it timed out.
   const goneRef = useRef(false);
   useEffect(() => {
     goneRef.current = false;
@@ -77,7 +77,7 @@ export function TestCallsPage() {
   });
 
   const onCall = phase === 'starting' || phase === 'connecting' || phase === 'live';
-  const ready = setup.data?.ready === true;
+  const ready = open && setup.data?.ready === true;
   const hangUp = () => void liveRef.current?.end();
   const toggleMute = () => {
     if (!liveRef.current) return;
@@ -91,18 +91,19 @@ export function TestCallsPage() {
         title="Test calls"
         description="Talk to Alex, the assistant that answers inbound calls, right here in your browser. Pick a voice, change the prompt if you want, and start. Each call is saved below with its recording, transcript and your notes."
       />
+      <p role="status" className="rounded-xl border bg-card px-5 py-4 text-sm font-medium">{BETA_NOTICE}</p>
       <Card>
         <CardHeader>
           <CardTitle>New test call</CardTitle>
           <CardDescription>This uses your microphone and speakers. Nothing here changes the live agent or its phone number.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          {setup.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {open && setup.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
           {setup.isError && <p role="alert" className="text-sm font-medium text-destructive">Test calls could not be loaded. Reload the page.</p>}
           {setup.data && !setup.data.ready && <p role="alert" className="text-sm font-medium text-destructive">{setup.data.problem}</p>}
           <div className="space-y-1.5">
             <Label htmlFor="test-call-voice">Voice</Label>
-            <NativeSelect id="test-call-voice" value={voiceId} onChange={(e) => setVoiceId(e.target.value)} disabled={onCall} className="max-w-md">
+            <NativeSelect id="test-call-voice" value={voiceId} onChange={(e) => setVoiceId(e.target.value)} disabled={onCall || !open} className="max-w-md">
               <option value={LIVE_VOICE}>The live agent’s current voice</option>
               {starred.length > 0 && (
                 <optgroup label="Your starred voices">
@@ -156,7 +157,7 @@ export function TestCallsPage() {
           {problem && <p role="alert" className="text-sm font-medium text-destructive">{problem}</p>}
         </CardContent>
       </Card>
-      <TestCallList isAdmin={isAdmin} watchId={watchId} />
+      {open && <TestCallList isAdmin={isAdmin} watchId={watchId} />}
     </div>
   );
 }

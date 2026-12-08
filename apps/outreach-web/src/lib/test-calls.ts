@@ -1,6 +1,13 @@
 import { BrowserCallListResponse, BrowserCallResponse, BrowserCallSetupResponse, type BrowserCall } from '@cti/contracts';
 import { api, json } from './api';
 
+/**
+ * The page is up but locked while it is in beta: people can open it and read the notice, and nothing on it can be used.
+ * Set to true to open it.
+ */
+export const TEST_CALLS_OPEN: boolean = false;
+export const BETA_NOTICE = 'Test calls is in beta, so there may be bugs. The full version is coming out tonight.';
+
 export const testCallKeys = {
   setup: ['test-calls', 'setup'] as const,
   list: (scope: 'mine' | 'everyone') => ['test-calls', 'list', scope] as const,
