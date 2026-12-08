@@ -9,7 +9,6 @@ import { SalesforceNotice } from './salesforce-notice';
 
 const CONNECTION = 'GET /api/connections/salesforce';
 const connection = (connected: boolean) => ({ configured: true, connected, status: connected ? 'connected' : 'broken', instanceUrl: null, username: null, connectedAt: null, lastError: null, fieldMap: null });
-const NOTICE = 'This page won’t work right now.';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,21 +35,27 @@ describe('needsSalesforce', () => {
 });
 
 describe('SalesforceNotice', () => {
-  it('on a Salesforce page while the connection is down, says the page will not work and that an admin has to reconnect', async () => {
-    stubApi({ [CONNECTION]: connection(false) });
-    renderAt('/campaigns');
-    const notice = await screen.findByRole('status');
-    expect(notice).toHaveTextContent(`${NOTICE} It needs Salesforce, and the Salesforce connection is down. An admin has to reconnect it in Settings.`);
-    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+  it('on a page that runs on Salesforce while the connection is off, says it is moving to crm1, the same for everyone', async () => {
+    for (const isAdmin of [false, true]) {
+      stubApi({ [CONNECTION]: connection(false) });
+      const view = renderAt('/campaigns', isAdmin);
+      const notice = await screen.findByRole('status');
+      expect(notice).toHaveTextContent('We’re moving this connection over to our new CRM, crm1. This page will pick back up once the move is done.');
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      view.unmount();
+    }
   });
 
-  it('gives an admin the link to Settings', async () => {
+  it('never words it as something broken, and writes the name in lowercase', async () => {
     stubApi({ [CONNECTION]: connection(false) });
     renderAt('/test-record', true);
-    expect(await screen.findByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/connections');
+    const notice = await screen.findByRole('status');
+    expect(notice.textContent).not.toMatch(/won’t work|won't work|not connected|is down|broken|reconnect/i);
+    expect(notice.textContent).toContain('crm1');
+    expect(notice.textContent).not.toMatch(/CRM1|Crm1/);
   });
 
-  it('says nothing on a page that does not need Salesforce', async () => {
+  it('says nothing on a page that does not run on Salesforce', async () => {
     const calls = stubApi({ [CONNECTION]: connection(false) });
     renderAt('/voices');
     await screen.findByText('page');
@@ -58,7 +63,7 @@ describe('SalesforceNotice', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('says nothing while Salesforce works, or when the status cannot be read', async () => {
+  it('says nothing while the connection is on, or when the status cannot be read', async () => {
     const working = stubApi({ [CONNECTION]: connection(true) });
     const first = renderAt('/campaigns');
     await waitFor(() => expect(working).toHaveLength(1));

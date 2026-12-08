@@ -60,11 +60,12 @@ describe('MainNav', () => {
     expect(screen.queryByRole('link', { name: /testing/i })).not.toBeInTheDocument();
   });
 
-  it('while Salesforce is down, marks exactly the pages that need it', async () => {
+  it('while the Salesforce connection is off, marks exactly the pages that run on it as moving to crm1', async () => {
     stubApi({ [CONNECTION]: connection(false) });
     renderWithRouter(<MainNav />, { isAdmin: true });
     const marks = await screen.findAllByRole('img', { name: SALESFORCE_DOWN_HINT });
     expect(marks.map((m) => m.closest('a')?.getAttribute('href'))).toEqual(['/campaigns', '/review', '/test-record']);
+    expect(SALESFORCE_DOWN_HINT).toBe('Moving to our new CRM, crm1');
   });
 
   it('marks nothing while Salesforce works, and nothing when the status cannot be read', async () => {

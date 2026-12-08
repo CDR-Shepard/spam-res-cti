@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, ScrollText, Settings, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, AudioLines, FlaskConical, Flag, Headset, LayoutDashboard, LogOut, Megaphone, ScrollText, Settings, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { useSalesforceDown } from '@/lib/salesforce-status';
@@ -13,7 +13,7 @@ interface NavGroup { heading: string | null; items: readonly NavItem[] }
 
 /**
  * The main nav, grouped by which calls a page is about. "Preview a call" and "Agent prompts" are for admins.
- * `salesforce` marks a page that needs the workspace's Salesforce connection (lib/salesforce-status.ts lists the same
+ * `salesforce` marks a page that runs on the workspace's Salesforce connection, which is being moved to the new CRM (lib/salesforce-status.ts lists the same
  * paths). The inbound test-calls page (/testing) is left out on purpose for now: its route still exists.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -43,7 +43,7 @@ const ITEM_CLASS = cn(
   'data-[status=active]:bg-sidebar-accent data-[status=active]:font-semibold data-[status=active]:text-foreground data-[status=active]:shadow-[0_0_0_1px_var(--sidebar-border),0_1px_2px_rgb(15_15_14/0.05)]',
 );
 
-export const SALESFORCE_DOWN_HINT = 'Needs Salesforce, which is not connected right now';
+export const SALESFORCE_DOWN_HINT = 'Moving to our new CRM, crm1';
 
 /** `onNavigate` lets the mobile drawer close itself once a link is picked. */
 export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
@@ -63,9 +63,9 @@ export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
               </span>
               {label}
               {salesforce && salesforceDown && (
-                <TriangleAlert role="img" aria-label={SALESFORCE_DOWN_HINT} className="ml-auto size-3.5 shrink-0 text-amber-600">
+                <ArrowRightLeft role="img" aria-label={SALESFORCE_DOWN_HINT} className="ml-auto size-3.5 shrink-0 text-muted-foreground/70">
                   <title>{SALESFORCE_DOWN_HINT}</title>
-                </TriangleAlert>
+                </ArrowRightLeft>
               )}
             </Link>
           ))}

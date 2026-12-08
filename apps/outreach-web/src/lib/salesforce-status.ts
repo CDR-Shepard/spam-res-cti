@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getConnection, outreachKeys } from './outreach-api';
 
-/** Pages that read from or act on Salesforce: they cannot do their job while the workspace's connection is down. */
+/** Pages that read from or act on Salesforce: they wait while the workspace's connection is off (it is being moved to the new CRM, crm1). */
 const SALESFORCE_PATHS = ['/campaigns', '/review', '/sellers', '/test-record'] as const;
 
 export function needsSalesforce(pathname: string): boolean {
