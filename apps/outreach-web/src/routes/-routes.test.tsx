@@ -82,7 +82,7 @@ describe('router guard re-run on 401', () => {
     const sessionBody = {
       token: 'tok',
       expiresAt: '2026-10-01T00:00:00.000Z',
-      user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, kind: 'human' },
+      user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, isOwner: true, kind: 'human' },
       tenant: { id: 'O1', name: 'GG Homes', slug: 'gg-homes', timezone: 'America/Los_Angeles', status: 'active' },
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -118,7 +118,7 @@ describe('auth callback', () => {
         ? {
             token: 'tok',
             expiresAt: '2026-10-01T00:00:00.000Z',
-            user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, kind: 'human' },
+            user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, isOwner: true, kind: 'human' },
             tenant: { id: 'O1', name: 'GG Homes', slug: 'gg-homes', timezone: 'America/Los_Angeles', status: 'active' },
           }
         : { error: 'nf', code: 'NOT_FOUND' };
@@ -140,21 +140,22 @@ describe('auth callback', () => {
 const SIGNED_IN_SESSION = {
   token: 'tok',
   expiresAt: '2026-10-01T00:00:00.000Z',
-  user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: true, isSuperAdmin: false, kind: 'human' },
+  user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: true, isSuperAdmin: false, isOwner: true, kind: 'human' },
   tenant: { id: 'O1', name: 'GG Homes', slug: 'gg-homes', timezone: 'America/Los_Angeles', status: 'active' },
 };
 
 /** Signs in through the callback route (the only way to seed a real AuthProvider here), answering API calls from `routes` by path. */
-async function signedInAppAt(routes: Record<string, unknown>): Promise<AnyRouter> {
+async function signedInAppAt(routes: Record<string, unknown>, userOver: Record<string, unknown> = {}): Promise<AnyRouter> {
+  const session = { ...SIGNED_IN_SESSION, user: { ...SIGNED_IN_SESSION.user, ...userOver } };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input).replace(/^https?:\/\/[^/]+/, '');
-    const body = url === '/api/auth/session' ? SIGNED_IN_SESSION : routes[url];
+    const body = url === '/api/auth/session' ? session : routes[url];
     if (body === undefined) return new Response(JSON.stringify({ error: 'nf', code: 'NOT_FOUND' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
   stubLocationMethods();
   const router = renderAppAt('/auth/callback?returnTo=/');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/test-calls'));
   return router;
 }
 
@@ -179,8 +180,17 @@ describe('outreach pages', () => {
     await router.navigate({ to: '/campaigns' });
     expect(await screen.findByRole('heading', { name: 'Campaigns' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Dashboard', 'Agent prompts', 'Voice picker', 'Test calls', 'Campaigns', 'Needs review', 'Preview a call', 'Team', 'Settings']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Test calls', 'Voices', 'Agent prompts', 'Campaigns', 'Needs review', 'Preview a call', 'Team', 'Settings']);
     expect(router.state.matches.map((m) => m.routeId)).toEqual(['__root__', '/_authenticated', '/_authenticated/campaigns/']);
+  });
+
+  it('someone who is not the owner is sent from an owner page to Test calls, and sees only Test calls and Voices', async () => {
+    const router = await signedInAppAt({}, { isAdmin: true, isOwner: false });
+    await router.navigate({ to: '/campaigns' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/test-calls'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test calls' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Test calls', 'Voices']);
   });
 
   it('renders /settings/agent-prompt for an admin inside the app shell', async () => {
@@ -239,7 +249,7 @@ describe('outreach pages', () => {
 
 describe('staying signed in across a reload', () => {
   const ME = {
-    user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, kind: 'human' },
+    user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, isOwner: true, kind: 'human' },
     tenant: { id: 'O1', name: 'GG Homes', slug: 'gg-homes', timezone: 'America/Los_Angeles', status: 'active' },
   };
   const TEAM = { members: [{ id: 'U1', email: 'a@b.co', displayName: 'Ann', isAdmin: false, powerDialerEnabled: false, signedIn: true }] };
@@ -314,7 +324,7 @@ describe('staying signed in across a reload', () => {
     reloadWith(async () => respond(200, ME));
     const { assign, replace } = stubLocationMethods();
     const router = renderAppAt(`/sign-in?returnTo=${rawValue}`);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/test-calls'));
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign in with Salesforce' })).not.toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
@@ -324,7 +334,7 @@ describe('staying signed in across a reload', () => {
   it('/sign-in with a stored token and no returnTo goes to the app home', async () => {
     reloadWith(async () => respond(200, ME));
     const router = renderAppAt('/sign-in');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/test-calls'));
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 

@@ -38,6 +38,7 @@ beforeEach(() => {
     const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
     sent.push({ url, method, body });
     if (url === '/api/test-calls/setup') return jsonResponse(200, server.setup);
+    if (url === '/api/voice-picks' && method === 'PUT') { server.picks = (body as { picks: string[] }).picks; return jsonResponse(200, { picks: server.picks }); }
     if (url === '/api/voice-picks') return jsonResponse(200, { picks: server.picks });
     if (url === '/api/test-calls' && method === 'GET') return jsonResponse(200, { calls: server.calls.filter((c) => c.mine) });
     if (url === '/api/test-calls?scope=everyone') return jsonResponse(200, { calls: server.calls });
@@ -113,6 +114,29 @@ describe('TestCallsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(pause).toHaveBeenCalled();
+  });
+
+  it('a voice can be starred and unstarred right in the list, up to three, and the row stays where it is', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(voiceButton());
+    const dialog = await screen.findByRole('dialog', { name: 'Select voice' });
+    const order = () => within(within(dialog).getByRole('list', { name: 'Voices' })).getAllByRole('listitem').slice(0, 4).map((li) => li.textContent);
+    const before = order();
+    expect(within(dialog).getByRole('button', { name: 'Remove star from Siren (Natural, Realistic and Conversational)' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(dialog).getByRole('button', { name: 'Star Anya' }));
+    await waitFor(() => expect(server.picks).toEqual(['siren', 'anya']));
+    expect(await within(dialog).findByRole('button', { name: 'Remove star from Anya' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Starred (2)' })).toBeInTheDocument();
+    expect(order()).toEqual(before);
+    await user.click(within(dialog).getByRole('button', { name: 'Star Jessica Anne Bogart (Chatty and Friendly)' }));
+    await waitFor(() => expect(server.picks).toHaveLength(3));
+    await user.click(within(dialog).getByRole('button', { name: 'Star Dakota (Engaging and Steady)' }));
+    expect(within(dialog).getByRole('status')).toHaveTextContent('You can star up to 3 voices');
+    expect(server.picks).toHaveLength(3);
+    await user.click(within(dialog).getByRole('button', { name: 'Remove star from Anya' }));
+    await waitFor(() => expect(server.picks).toEqual(['siren', 'jessica-anne-bogart']));
   });
 
   it('search and "Starred" narrow the list, and Cancel changes nothing', async () => {

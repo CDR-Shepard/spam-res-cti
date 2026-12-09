@@ -9,12 +9,13 @@ import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/outreach-words';
 import { joinTestCall, type LiveCall } from '@/lib/test-call-session';
 import { BETA_NOTICE, createTestCall, getTestCallLive, getTestCallSetup, TEST_CALLS_OPEN, testCallKeys } from '@/lib/test-calls';
-import { getMyPicks, knownPicks, voicePicksKeys } from '@/lib/voice-picker';
+import { useVoicePicks } from '@/lib/use-voice-picks';
 import { TestCallList } from './test-call-list';
 import { TestCallPanel, type CallPhase } from './test-call-panel';
 import { LIVE_VOICE, VoiceDialog } from './voice-dialog';
 
-const LIVE_ASK_MS = 1_000;
+/** How often the page asks for the words of a running call. Short, so they show almost as they are said. */
+const LIVE_ASK_MS = 350;
 const NO_LINES: readonly BrowserCallLine[] = [];
 
 /**
@@ -28,8 +29,8 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   const open = forcedOpen ?? (TEST_CALLS_OPEN || isAdmin);
   const qc = useQueryClient();
   const setup = useQuery({ queryKey: testCallKeys.setup, queryFn: getTestCallSetup, retry: false, staleTime: 60_000, enabled: open });
-  const mine = useQuery({ queryKey: voicePicksKeys.mine, queryFn: getMyPicks, retry: false, enabled: open });
-  const starred = knownPicks(mine.data ?? []);
+  const stars = useVoicePicks(open);
+  const starred = stars.starred;
   const livePrompt = setup.data?.livePrompt ?? null;
 
   const [voiceId, setVoiceId] = useState(LIVE_VOICE);
@@ -109,7 +110,7 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
         <section aria-label="Voice and prompt" className="space-y-4 rounded-xl border bg-card p-5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="text-sm font-medium">Voice</span>
-            <VoiceDialog value={voiceId} onChange={setVoiceId} starred={starred} disabled={onCall || !open} />
+            <VoiceDialog value={voiceId} onChange={setVoiceId} starred={starred} onToggleStar={stars.ready ? stars.toggle : undefined} starNotice={stars.notice} disabled={onCall || !open} />
           </div>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

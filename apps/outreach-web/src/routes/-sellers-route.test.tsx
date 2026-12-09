@@ -31,7 +31,7 @@ afterEach(() => {
 const SESSION = {
   token: 'tok',
   expiresAt: '2026-10-01T00:00:00.000Z',
-  user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: true, isSuperAdmin: false, kind: 'human' },
+  user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: true, isSuperAdmin: false, isOwner: true, kind: 'human' },
   tenant: { id: 'O1', name: 'GG Homes', slug: 'gg-homes', timezone: 'America/Los_Angeles', status: 'active' },
 };
 const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -55,7 +55,7 @@ function mountAt(url: string, routes: Record<string, unknown>) {
 /** Signs in through the callback route (the only way to seed a real AuthProvider here), then goes where the link points. */
 async function signedInAt(target: { hash?: string }, routes: Record<string, unknown>) {
   const router = mountAt('/auth/callback?returnTo=/', routes);
-  await waitFor(() => expect(router.state.location.pathname).toBe('/'), WAIT);
+  await waitFor(() => expect(router.state.location.pathname).toBe('/test-calls'), WAIT);
   await router.navigate({ to: '/sellers/$sfRecordId', params: { sfRecordId: SELLER_ID }, hash: target.hash });
   return router;
 }

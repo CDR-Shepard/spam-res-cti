@@ -77,7 +77,7 @@ export function VoicePickerPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Voice picker"
+        title="Voices"
         description="These are the most-used American women's voices we can put on Alex, the assistant that answers inbound calls. Every voice says the same three lines. Press play and star up to three you like. Your stars are saved as you go."
       />
       <audio

@@ -13,7 +13,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const SESSION = {
   token: 'tok',
   expiresAt: '2026-10-01T00:00:00.000Z',
-  user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, kind: 'human' },
+  user: { userId: 'U1', orgId: 'O1', email: 'a@b.co', displayName: null, isAdmin: false, isSuperAdmin: false, isOwner: true, kind: 'human' },
   tenant: { id: 'O1', name: 'GG Homes', slug: 'gg-homes', timezone: 'America/Los_Angeles', status: 'active' },
 };
 const VERSION = { app: { commit: '1234567', startedAt: '2026-10-13T16:41:00.000Z' }, calls: null };

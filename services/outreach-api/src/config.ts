@@ -64,6 +64,8 @@ const schema = z.object({
     .refine(isHttp, 'CTI_INTERNAL_URL must use http: or https:')
     .refine(isOrigin, 'CTI_INTERNAL_URL must be an origin only (scheme, host and port): no path, query, fragment or credentials')
     .optional(),
+  /** Comma-separated emails of the workspace's owner(s): they see every page; everyone else sees only Test calls and Voices. Unset = admins see every page. */
+  OUTREACH_OWNER_EMAILS: z.string().optional(),
   /** Shared with cti-api: HMAC key for the internal AI call trigger. */
   OUTREACH_INTERNAL_SECRET: z.string().min(32).optional(),
   /** Google Maps (Geocoding + Routes) for Sam's booking: property county and rep drive times. Unset = no maps; booking offers no times. */

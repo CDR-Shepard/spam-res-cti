@@ -24,8 +24,8 @@ export interface TestCallRouteDeps {
 
 /** Calls cost Retell minutes: a person starts at most this many a minute. */
 const START_RATE_LIMIT = { max: 12, timeWindow: '1 minute' };
-/** The page asks for the live words about once a second while a call runs. */
-const LIVE_RATE_LIMIT = { max: 150, timeWindow: '1 minute' };
+/** The page asks for the live words about three times a second while a call runs. */
+const LIVE_RATE_LIMIT = { max: 1200, timeWindow: '1 minute' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const NOT_SET_UP = 'Test calls are not set up yet: the Retell key has not been added.';
 const RETELL_DOWN = 'Retell did not go through with that. Try again shortly.';

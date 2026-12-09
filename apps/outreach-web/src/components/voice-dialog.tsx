@@ -22,8 +22,12 @@ export interface VoiceDialogProps {
   /** The chosen voice's id, or LIVE_VOICE. */
   value: string;
   onChange(voiceId: string): void;
-  /** Voices this person starred on the Voice picker page, shown first and under "Starred". */
+  /** Voices this person has starred, shown first and under "Starred". */
   starred: readonly string[];
+  /** Star or unstar a voice from the list. Absent = stars cannot be changed here. */
+  onToggleStar?: (voiceId: string) => void;
+  /** Why the last star did not take (the limit, or a failed save). */
+  starNotice?: string;
   disabled?: boolean;
 }
 
@@ -31,22 +35,24 @@ export interface VoiceDialogProps {
  * The voice for a test call, chosen by ear: the button shows the current voice and opens a list where every voice
  * has a play button. Nothing changes until "Use this voice".
  */
-export function VoiceDialog({ value, onChange, starred, disabled }: VoiceDialogProps) {
+export function VoiceDialog({ value, onChange, starred, onToggleStar, starNotice, disabled }: VoiceDialogProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  // The stars as they were when the list opened decide the order, so a row does not jump away as it is starred.
+  const [starredAtOpen, setStarredAtOpen] = useState<readonly string[]>(starred);
   const player = useClipPlayer();
 
   const current = VOICES.find((v) => v.id === value);
   const shown = useMemo(() => {
-    const starredFirst = [...VOICES.filter((v) => starred.includes(v.id)), ...VOICES.filter((v) => !starred.includes(v.id))];
+    const starredFirst = [...VOICES.filter((v) => starredAtOpen.includes(v.id)), ...VOICES.filter((v) => !starredAtOpen.includes(v.id))];
     return starredFirst.filter((v) => (filter === 'all' || starred.includes(v.id)) && matches(v, query));
-  }, [starred, filter, query]);
+  }, [starred, starredAtOpen, filter, query]);
   const draftVoice = VOICES.find((v) => v.id === draft);
 
   const onOpenChange = (next: boolean) => {
-    if (next) { setDraft(value); setQuery(''); setFilter('all'); } else player.stop();
+    if (next) { setDraft(value); setQuery(''); setFilter('all'); setStarredAtOpen(starred); } else player.stop();
     setOpen(next);
   };
   const save = () => { onChange(draft); onOpenChange(false); };
@@ -93,16 +99,18 @@ export function VoiceDialog({ value, onChange, starred, disabled }: VoiceDialogP
                 playing={player.playingId === voice.id}
                 failed={player.failedId === voice.id}
                 onPlay={() => player.toggle(voice.id, clipUrl(voice.id))}
+                onStar={onToggleStar ? () => onToggleStar(voice.id) : undefined}
                 onSelect={() => setDraft(voice.id)}
               />
             ))}
           </ul>
           {shown.length === 0 && (filter === 'starred' || query.trim() !== '') && (
             <p className="px-5 py-8 text-center text-sm text-muted-foreground">
-              {filter === 'starred' && query.trim() === '' ? 'You have not starred a voice yet. Star up to three on the Voice picker page.' : 'No voice matches that search.'}
+              {filter === 'starred' && query.trim() === '' ? 'You have not starred a voice yet. Press the star beside a voice under All voices.' : 'No voice matches that search.'}
             </p>
           )}
         </DialogBody>
+        {starNotice && <p role="status" className="shrink-0 border-t px-5 py-2 text-[13px] font-medium text-destructive">{starNotice}</p>}
         <DialogFooter className="justify-between">
           <p className="min-w-0 truncate text-[13px] text-muted-foreground">
             <span className="font-medium text-foreground">{draftVoice ? draftVoice.name : LIVE_VOICE_LABEL}</span>
@@ -129,10 +137,12 @@ interface VoiceRowProps {
   failed?: boolean;
   /** Absent for a voice with no sample clip. */
   onPlay?: () => void;
+  /** Absent when this row cannot be starred. */
+  onStar?: () => void;
   onSelect(): void;
 }
 
-function VoiceRow({ label, fullLabel = label, detail, starred, selected, playing, failed, onPlay, onSelect }: VoiceRowProps) {
+function VoiceRow({ label, fullLabel = label, detail, starred, selected, playing, failed, onPlay, onStar, onSelect }: VoiceRowProps) {
   return (
     <li className={cn('flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-foreground/[0.025]', selected && 'bg-foreground/[0.04]')}>
       {onPlay
@@ -145,13 +155,18 @@ function VoiceRow({ label, fullLabel = label, detail, starred, selected, playing
       <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={`Choose ${fullLabel}${starred ? ', starred' : ''}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1 text-left">
         <span className="flex w-40 shrink-0 items-center gap-1.5 truncate text-sm font-medium sm:w-48">
           <span className="truncate">{label}</span>
-          {starred && <Star aria-hidden data-starred className="size-3.5 shrink-0 fill-brand text-foreground/70" />}
+          {starred && !onStar && <Star aria-hidden className="size-3.5 shrink-0 fill-brand text-foreground/70" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           {!failed && detail.map((d) => <span key={d} className="rounded-md border bg-card px-2 py-0.5 text-[12px] text-muted-foreground">{d}</span>)}
         </span>
         <Check aria-hidden className={cn('size-4 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
       </button>
+      {onStar && (
+        <Button variant="outline" size="icon" onClick={onStar} aria-pressed={Boolean(starred)} aria-label={`${starred ? 'Remove star from' : 'Star'} ${fullLabel}`} className={cn('shrink-0', starred && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
+          <Star aria-hidden fill={starred ? 'currentColor' : 'none'} />
+        </Button>
+      )}
       {failed && <span role="alert" className="shrink-0 text-[13px] font-medium text-destructive">That clip would not play. Press play again.</span>}
     </li>
   );

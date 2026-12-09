@@ -9,6 +9,8 @@ export const SessionUser = z.object({
   displayName: z.string().nullable(),
   isAdmin: z.boolean(),
   isSuperAdmin: z.boolean(),
+  /** The workspace's owner: sees every page. Everyone else sees only the pages for trying the agent. Absent = not known (older server). */
+  isOwner: z.boolean().optional(),
   kind: z.literal('human'),
 });
 export type SessionUser = z.infer<typeof SessionUser>;

@@ -10,6 +10,7 @@ import { IdentityExchangeError } from '../auth/identity-provider.js';
 import { completeSignIn } from '../auth/sign-in.js';
 import { isSafeReturnTo, signState, verifyState } from '../auth/state.js';
 import type { AppConfig } from '../config.js';
+import { isOwner } from '../auth/owner.js';
 import { sendError } from '../http/errors.js';
 import { toTenantDto } from '../tenancy/scope.js';
 
@@ -31,18 +32,18 @@ export interface AuthRouteDeps {
 const StartQuery = z.object({ returnTo: z.string().refine(isSafeReturnTo).optional() });
 const CallbackQuery = z.object({ code: z.string().optional(), state: z.string(), error: z.string().optional(), error_description: z.string().optional() });
 
-function toSessionUserDto(s: SessionUser, displayName: string | null): SessionUserDto {
-  return { userId: s.userId, orgId: s.orgId, email: s.email, displayName, isAdmin: s.isAdmin, isSuperAdmin: s.isSuperAdmin, kind: 'human' };
+function toSessionUserDto(s: SessionUser, displayName: string | null, owners: string | undefined): SessionUserDto {
+  return { userId: s.userId, orgId: s.orgId, email: s.email, displayName, isAdmin: s.isAdmin, isSuperAdmin: s.isSuperAdmin, isOwner: isOwner(owners, s), kind: 'human' };
 }
 
 /** Tenant guard: the resolved row must actually be the session's own org, not just fakeDb's/a bug's first row (see tenancy/scope.ts's identical guard). */
-async function userAndTenant(db: Db, session: SessionUser) {
+async function userAndTenant(db: Db, session: SessionUser, owners: string | undefined) {
   const [user, tenant] = await Promise.all([
     db.query.users.findFirst({ where: eq(schema.users.id, session.userId), columns: { displayName: true } }),
     db.query.organizations.findFirst({ where: eq(schema.organizations.id, session.orgId) }),
   ]);
   const safeTenant = tenant && tenant.id === session.orgId ? toTenantDto(tenant) : null;
-  return { user: toSessionUserDto(session, user?.displayName ?? null), tenant: safeTenant };
+  return { user: toSessionUserDto(session, user?.displayName ?? null, owners), tenant: safeTenant };
 }
 
 export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): Promise<void> {
@@ -107,7 +108,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
     if (!payload.success) return sendError(reply, 401, 'NO_HANDOFF', 'Malformed sign-in handoff');
     const session = await resolveSession(`Bearer ${payload.data.token}`);
     if (!session) return sendError(reply, 401, 'UNAUTHENTICATED', 'Session is not valid');
-    const { user, tenant } = await userAndTenant(db, session);
+    const { user, tenant } = await userAndTenant(db, session, cfg.OUTREACH_OWNER_EMAILS);
     if (!tenant) return sendError(reply, 403, 'TENANT_FORBIDDEN', 'Unknown tenant');
     return { token: payload.data.token, expiresAt: payload.data.expiresAt, user, tenant };
   });
@@ -115,7 +116,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
   app.get('/auth/me', async (req, reply) => {
     const session = await resolveSession(req.headers.authorization);
     if (!session) return sendError(reply, 401, 'UNAUTHENTICATED', 'Sign in required');
-    const { user, tenant } = await userAndTenant(db, session);
+    const { user, tenant } = await userAndTenant(db, session, cfg.OUTREACH_OWNER_EMAILS);
     if (!tenant) return sendError(reply, 403, 'TENANT_FORBIDDEN', 'Unknown tenant');
     // The web app calls /me on every page load to stay signed in, so this is
     // where an active session slides forward (at most one write a day; see
