@@ -45,6 +45,7 @@ export function ConnectionsPage({ connected, error }: ConnectionsPageProps) {
       <PageHeader eyebrow="Settings" title="Connections" />
       {connected && <p role="status" className="rounded-xl border border-success/20 bg-success-soft px-4 py-3 text-sm text-success">Salesforce is connected.</p>}
       {error && <p role="alert" className="rounded-xl border border-destructive/25 bg-danger-soft px-4 py-3 text-sm text-destructive">{wordFor(CALLBACK_ERROR_WORDS, error, CALLBACK_ERROR_FALLBACK)}</p>}
+      <div className="gap-5 space-y-5 xl:columns-2 [&>*]:break-inside-avoid">
       <Card>
         <CardHeader>
           <CardTitle>Salesforce</CardTitle>
@@ -72,6 +73,7 @@ export function ConnectionsPage({ connected, error }: ConnectionsPageProps) {
       {data?.fieldMap && (data.connected || data.status === 'broken') && (
         <FieldMapEditor key={data.connectedAt ?? 'field-map'} value={data.fieldMap} canEdit={isAdmin} />
       )}
+      </div>
     </div>
   );
 }

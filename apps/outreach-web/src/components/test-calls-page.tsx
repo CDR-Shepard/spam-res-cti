@@ -96,7 +96,7 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   };
 
   return (
-    <div data-page="wide" className="space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title="Test calls"
         description="Talk to Alex, the assistant that answers inbound calls, right here in your browser. Pick a voice, change the prompt if you want, and run a test. Each call is saved below with its recording, transcript and your notes."

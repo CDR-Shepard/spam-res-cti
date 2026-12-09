@@ -71,6 +71,7 @@ export function TeamPage() {
           )}
         </CardContent>
       </Card>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
       {isAdmin && <PasswordLoginsCard />}
       {isAdmin && (
         <Card>
@@ -102,6 +103,7 @@ export function TeamPage() {
           </CardContent>
         </Card>
       )}
+      </div>
     </div>
   );
 }

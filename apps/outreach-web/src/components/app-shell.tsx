@@ -11,7 +11,7 @@ const SIDEBAR_WIDTH = 'md:pl-[232px]';
  * The signed-in frame. Desktop: a fixed 232px sidebar on the grey canvas (wordmark, workspace, main nav, account at
  * the bottom) and, beside it, one white panel that holds the page and fills the rest of the window. Below 768px: a
  * top bar whose menu button opens the same nav in a drawer (Escape or the close button shuts it; a link closes it).
- * A page is laid out up to 1120px wide unless its root carries `data-page="wide"`, which gives it the whole panel.
+ * A page gets the whole panel; a page made of settings cards lays them out in two columns on a wide screen.
  * `sidebarFooter` (the version tag) sits under the account block in both; the route supplies it so the frame itself asks the server for nothing.
  */
 export function AppShell({ children, sidebarFooter }: { children: ReactNode; sidebarFooter?: ReactNode }) {
@@ -29,7 +29,7 @@ export function AppShell({ children, sidebarFooter }: { children: ReactNode; sid
       <MobileBar sidebarFooter={sidebarFooter} />
       <main id="main" tabIndex={-1} className={`min-w-0 outline-none md:py-2 md:pr-2 ${SIDEBAR_WIDTH}`}>
         <div className="min-h-[calc(100vh-3.5rem)] bg-card md:min-h-[calc(100vh-1rem)] md:rounded-xl md:border">
-          <div className="w-full max-w-[1120px] px-4 pt-5 pb-16 has-[[data-page=wide]]:max-w-none sm:px-6 md:pt-6"><SalesforceNotice />{children}</div>
+          <div className="w-full px-4 pt-5 pb-16 sm:px-6 md:pt-6"><SalesforceNotice />{children}</div>
         </div>
       </main>
     </div>
