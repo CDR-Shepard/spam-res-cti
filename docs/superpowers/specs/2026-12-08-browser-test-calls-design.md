@@ -31,3 +31,18 @@
 - Lists show the 50 most recent calls.
 - A person can start at most 12 calls a minute.
 - Leaving the page mid-call hangs up.
+
+## 2026-12-09: laid out like Retell's agent page, with a live transcript
+
+The owner asked for the page to be structured like Retell's own agent page, with the transcript showing while the
+person talks.
+
+- Two columns: the voice picker and a large prompt editor on the left; a "Test call" panel on the right with
+  Run test, the live transcript, Mute and End call. Saved calls stay below.
+- Live transcript: the call sends `update` events over its own data channel, so no key reaches the browser. An
+  update can be the whole transcript or only its last lines, so `mergeLiveLines` lays each one over the end of
+  what is already known.
+- Left out on purpose: Retell's settings column and its chat test. No cost wording anywhere.
+- Considered: a three-column copy of Retell's page including settings (team members only change voice and prompt,
+  and those settings stay in Retell), and keeping the single column with a transcript under the buttons (does not
+  match what was asked for).

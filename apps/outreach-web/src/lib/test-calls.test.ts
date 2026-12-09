@@ -15,7 +15,9 @@ describe('test call words', () => {
   it('names a blocked microphone, passes a short message through, and replaces anything else', () => {
     const denied = Object.assign(new Error('x'), { name: 'NotAllowedError' });
     expect(liveCallErrorWords(denied)).toMatch(/did not allow the microphone/);
-    expect(liveCallErrorWords(new Error('Retell did not go through with that. Try again in a minute.'))).toBe('Retell did not go through with that. Try again in a minute.');
+    expect(liveCallErrorWords(new Error('Retell did not go through with that. Try again.'))).toBe('Retell did not go through with that. Try again.');
+    expect(liveCallErrorWords(new Error('Try again in a minute.'))).toBe('The call could not connect. Start again.');
+    expect(liveCallErrorWords(new Error('No valid payment method.'))).toBe('The call could not connect. Start again.');
     expect(liveCallErrorWords('nope')).toBe('The call could not connect. Start again.');
     expect(liveCallErrorWords(new Error('y'.repeat(300)))).toBe('The call could not connect. Start again.');
   });

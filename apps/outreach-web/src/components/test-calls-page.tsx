@@ -1,29 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
 import { TEST_CALL_PROMPT_MAX } from '@cti/contracts';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/outreach-words';
-import { joinTestCall, type LiveCall, type LiveStatus } from '@/lib/test-call-session';
+import type { LiveLine } from '@/lib/live-transcript';
+import { joinTestCall, type LiveCall } from '@/lib/test-call-session';
 import { BETA_NOTICE, createTestCall, getTestCallSetup, TEST_CALLS_OPEN, testCallKeys } from '@/lib/test-calls';
 import { getMyPicks, knownPicks, voiceLabel, voicePicksKeys, VOICES } from '@/lib/voice-picker';
 import { TestCallList } from './test-call-list';
+import { TestCallPanel, type CallPhase } from './test-call-panel';
 
 const LIVE_VOICE = '';
-type Phase = 'idle' | 'starting' | LiveStatus;
-const PHASE_WORDS: Record<Phase, string> = {
-  idle: '',
-  starting: 'Getting the call ready…',
-  connecting: 'Connecting. Allow the microphone if your browser asks.',
-  live: 'You are on the call. Talk as a seller would.',
-  ended: 'Call ended. The recording and transcript will show below in a moment.',
-};
 
 /**
  * Test calls: talk to Alex (the inbound agent) in the browser with a chosen voice and an edited prompt, instead of
@@ -42,8 +34,10 @@ export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
   // null = the person has not typed: the box shows the live prompt once it arrives.
   const [edited, setEdited] = useState<string | null>(null);
   const prompt = edited ?? livePrompt ?? '';
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<CallPhase>('idle');
   const [muted, setMuted] = useState(false);
+  const [talking, setTalking] = useState(false);
+  const [lines, setLines] = useState<readonly LiveLine[]>([]);
   const [problem, setProblem] = useState('');
   const [watchId, setWatchId] = useState<string | null>(null);
   const liveRef = useRef<LiveCall | null>(null);
@@ -59,7 +53,7 @@ export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
 
   const start = useMutation({
     mutationFn: () => createTestCall({ voiceId: voiceId === LIVE_VOICE ? null : voiceId, prompt }),
-    onMutate: () => { setProblem(''); setMuted(false); setPhase('starting'); },
+    onMutate: () => { setProblem(''); setMuted(false); setTalking(false); setLines([]); setPhase('starting'); },
     onError: (err) => { setPhase('idle'); setProblem(errorText(err)); },
     onSuccess: (call) => {
       // The page was left while the call was being saved: do not open a microphone nobody can hang up.
@@ -71,6 +65,8 @@ export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
           if (status === 'ended') { liveRef.current = null; refreshLists(); void qc.invalidateQueries({ queryKey: testCallKeys.one(call.id) }); }
         },
         onError: (message) => setProblem(message),
+        onLines: setLines,
+        onTalking: setTalking,
       });
       refreshLists();
     },
@@ -89,21 +85,17 @@ export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
     <div className="space-y-6">
       <PageHeader
         title="Test calls"
-        description="Talk to Alex, the assistant that answers inbound calls, right here in your browser. Pick a voice, change the prompt if you want, and start. Each call is saved below with its recording, transcript and your notes."
+        description="Talk to Alex, the assistant that answers inbound calls, right here in your browser. Pick a voice, change the prompt if you want, and run a test. Each call is saved below with its recording, transcript and your notes."
       />
       <p role="status" className="rounded-xl border bg-card px-5 py-4 text-sm font-medium">{BETA_NOTICE}</p>
-      <Card>
-        <CardHeader>
-          <CardTitle>New test call</CardTitle>
-          <CardDescription>This uses your microphone and speakers. Nothing here changes the live agent or its phone number.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {open && setup.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
-          {setup.isError && <p role="alert" className="text-sm font-medium text-destructive">Test calls could not be loaded. Reload the page.</p>}
-          {setup.data && !setup.data.ready && <p role="alert" className="text-sm font-medium text-destructive">{setup.data.problem}</p>}
-          <div className="space-y-1.5">
+      {open && setup.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {setup.isError && <p role="alert" className="text-sm font-medium text-destructive">Test calls could not be loaded. Reload the page.</p>}
+      {setup.data && !setup.data.ready && <p role="alert" className="text-sm font-medium text-destructive">{setup.data.problem}</p>}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <section aria-label="Voice and prompt" className="space-y-4 rounded-xl border bg-card p-5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <Label htmlFor="test-call-voice">Voice</Label>
-            <NativeSelect id="test-call-voice" value={voiceId} onChange={(e) => setVoiceId(e.target.value)} disabled={onCall || !open} className="max-w-md">
+            <NativeSelect id="test-call-voice" value={voiceId} onChange={(e) => setVoiceId(e.target.value)} disabled={onCall || !open} className="max-w-md flex-1">
               <option value={LIVE_VOICE}>The live agent’s current voice</option>
               {starred.length > 0 && (
                 <optgroup label="Your starred voices">
@@ -128,35 +120,26 @@ export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
               onChange={(e) => setEdited(e.target.value)}
               disabled={onCall || !ready}
               maxLength={TEST_CALL_PROMPT_MAX}
-              rows={14}
-              className="font-mono text-[13px] leading-5"
+              className="h-[calc(100vh-24rem)] max-h-[38rem] min-h-80 resize-y text-sm leading-6"
               aria-describedby="test-call-prompt-help"
             />
             <p id="test-call-prompt-help" className="text-[13px] text-muted-foreground">
-              This starts as the prompt the live agent uses today. Your changes apply to this test call only.
+              This starts as the prompt the live agent uses today. Your changes apply to your test calls only; nothing here changes the live agent or its phone number.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {!onCall && (
-              <Button onClick={() => start.mutate()} disabled={!ready || prompt.trim() === ''}>
-                <Phone aria-hidden /> Start call
-              </Button>
-            )}
-            {onCall && (
-              <>
-                <Button variant="destructive" onClick={hangUp} disabled={phase === 'starting'}>
-                  <PhoneOff aria-hidden /> End call
-                </Button>
-                <Button variant="outline" onClick={toggleMute} disabled={phase !== 'live'} aria-pressed={muted}>
-                  {muted ? <MicOff aria-hidden /> : <Mic aria-hidden />} {muted ? 'Unmute' : 'Mute'}
-                </Button>
-              </>
-            )}
-            <span role="status" aria-live="polite" className="text-sm text-muted-foreground">{phase === 'ended' && problem ? '' : PHASE_WORDS[phase]}</span>
-          </div>
-          {problem && <p role="alert" className="text-sm font-medium text-destructive">{problem}</p>}
-        </CardContent>
-      </Card>
+        </section>
+        <TestCallPanel
+          phase={phase}
+          canStart={ready && prompt.trim() !== ''}
+          muted={muted}
+          talking={talking}
+          lines={lines}
+          problem={problem}
+          onStart={() => start.mutate()}
+          onEnd={hangUp}
+          onToggleMute={toggleMute}
+        />
+      </div>
       {open && <TestCallList isAdmin={isAdmin} watchId={watchId} />}
     </div>
   );

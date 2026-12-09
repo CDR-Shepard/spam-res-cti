@@ -23,7 +23,7 @@ export interface TestCallRouteDeps {
 const START_RATE_LIMIT = { max: 12, timeWindow: '1 minute' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const NOT_SET_UP = 'Test calls are not set up yet: the Retell key has not been added.';
-const RETELL_DOWN = 'Retell did not go through with that. Try again in a minute.';
+const RETELL_DOWN = 'Retell did not go through with that. Try again shortly.';
 
 function toDto(row: TestCallRow, ctx: RequestContext): BrowserCall {
   const { orgId: _orgId, retellCallId: _retellCallId, endedAt: _endedAt, createdAt, ...rest } = row;
@@ -64,7 +64,7 @@ export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCal
       if (err instanceof TestCallProblem) return { ready: false, problem: err.message, livePrompt: null } satisfies BrowserCallSetupResponse;
       if (!(err instanceof RetellError)) throw err;
       req.log.warn({ status: err.status, err: err.message }, 'retell setup read failed');
-      return { ready: false, problem: 'Retell could not be reached just now. Reload the page in a minute.', livePrompt: null } satisfies BrowserCallSetupResponse;
+      return { ready: false, problem: 'Retell could not be reached just now. Reload the page shortly.', livePrompt: null } satisfies BrowserCallSetupResponse;
     }
   });
 

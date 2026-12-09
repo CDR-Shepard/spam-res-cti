@@ -78,7 +78,7 @@ describe('TestCallsPage', () => {
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
     await user.selectOptions(screen.getByLabelText('Voice'), 'siren');
     await user.type(promptBox(), ' Be brief.');
-    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
     await waitFor(() => expect(live.joined).toEqual(['new1']));
     expect(sent.find((s) => s.method === 'POST')!.body).toEqual({ voiceId: 'siren', prompt: 'You are Alex. Be brief.' });
     act(() => live.hooks!.onStatus('live'));
@@ -91,15 +91,37 @@ describe('TestCallsPage', () => {
     await user.click(screen.getByRole('button', { name: 'End call' }));
     expect(live.end).toHaveBeenCalledTimes(1);
     act(() => live.hooks!.onStatus('ended'));
-    expect(await screen.findByRole('button', { name: 'Start call' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Run test' })).toBeEnabled();
     expect(screen.getByText(/Call ended/)).toBeInTheDocument();
+  });
+
+  it('shows what is said while the call is going, keeps it after the call, and clears it for the next one', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    expect(screen.getByText('Start a voice call')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
+    await waitFor(() => expect(live.hooks).not.toBeNull());
+    act(() => live.hooks!.onStatus('live'));
+    const transcript = screen.getByRole('log', { name: 'Live transcript' });
+    expect(within(transcript).getByText('Waiting for the first words…')).toBeInTheDocument();
+    act(() => { live.hooks!.onTalking(true); live.hooks!.onLines([{ role: 'agent', content: 'Hey, thanks for calling.' }]); });
+    expect(within(transcript).getByText('Hey, thanks for calling.')).toBeInTheDocument();
+    expect(within(transcript).getByText('Alex is talking…')).toBeInTheDocument();
+    act(() => { live.hooks!.onTalking(false); live.hooks!.onLines([{ role: 'agent', content: 'Hey, thanks for calling.' }, { role: 'user', content: 'I got your letter.' }]); });
+    expect(within(transcript).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['AlexHey, thanks for calling.', 'YouI got your letter.']);
+    act(() => live.hooks!.onStatus('ended'));
+    expect(screen.getByText('I got your letter.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Run another test' }));
+    await waitFor(() => expect(live.joined).toHaveLength(2));
+    expect(screen.queryByText('I got your letter.')).toBeNull();
   });
 
   it('the live voice is sent as no voice at all', async () => {
     const user = userEvent.setup();
     renderWithProviders(<TestCallsPage open />);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
-    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
     await waitFor(() => expect(live.joined).toHaveLength(1));
     expect(sent.find((s) => s.method === 'POST')!.body).toEqual({ voiceId: null, prompt: 'You are Alex.' });
   });
@@ -108,13 +130,13 @@ describe('TestCallsPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<TestCallsPage open />);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
-    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
     await waitFor(() => expect(live.hooks).not.toBeNull());
     act(() => { live.hooks!.onError('The browser did not allow the microphone.'); live.hooks!.onStatus('ended'); });
     expect(screen.getByRole('alert')).toHaveTextContent('The browser did not allow the microphone.');
     expect(screen.queryByText(/Call ended/)).toBeNull();
     server.failCreate = true;
-    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/not set up yet/));
     expect(live.joined).toHaveLength(1);
   });
@@ -123,7 +145,7 @@ describe('TestCallsPage', () => {
     server.setup = { ready: false, problem: 'Test calls are not set up yet: the Retell key has not been added.', livePrompt: null };
     renderWithProviders(<TestCallsPage open />);
     expect(await screen.findByRole('alert')).toHaveTextContent('the Retell key has not been added');
-    expect(screen.getByRole('button', { name: 'Start call' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeDisabled();
   });
 
   it('"Back to the live prompt" undoes the person\'s edits', async () => {
@@ -140,7 +162,7 @@ describe('TestCallsPage', () => {
     const user = userEvent.setup();
     const view = renderWithProviders(<TestCallsPage open />);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
-    await user.click(screen.getByRole('button', { name: 'Start call' }));
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
     await waitFor(() => expect(live.joined).toHaveLength(1));
     view.unmount();
     expect(live.end).toHaveBeenCalledTimes(1);
@@ -153,7 +175,7 @@ describe('TestCallsPage: locked while in beta', () => {
     expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
     expect(screen.getByLabelText('Voice')).toBeDisabled();
     expect(screen.getByLabelText('Prompt')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Start call' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeDisabled();
     expect(screen.queryByRole('list', { name: 'Test calls' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Everyone’s' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
