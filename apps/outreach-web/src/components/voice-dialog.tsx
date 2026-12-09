@@ -5,6 +5,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Input } from '@/components/ui/input';
 import { useClipPlayer } from '@/lib/use-clip-player';
 import { cn } from '@/lib/utils';
+import { Wisp, WISP_HOST } from '@/components/wisp';
 import { clipUrl, voiceLabel, VOICES, type Voice } from '@/lib/voice-picker';
 
 /** The choice that is not one of the listed voices: whatever voice the live agent uses today. */
@@ -155,7 +156,9 @@ function VoiceRow({ label, fullLabel = label, detail, starred, selected, playing
       <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={`Choose ${fullLabel}${starred ? ', starred' : ''}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1 text-left">
         <span className="flex w-40 shrink-0 items-center gap-1.5 truncate text-sm font-medium sm:w-48">
           <span className="truncate">{label}</span>
-          {starred && !onStar && <Star aria-hidden className="size-3.5 shrink-0 fill-brand text-foreground/70" />}
+          {starred && !onStar && (
+            <span aria-hidden className={cn(WISP_HOST, 'grid size-[18px] shrink-0 place-items-center rounded-full')}><Wisp seed={label.length * 0.9} zoom={0.3} /><Star className="size-2.5" fill="currentColor" /></span>
+          )}
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           {!failed && detail.map((d) => <span key={d} className="rounded-md border bg-card px-2 py-0.5 text-[12px] text-muted-foreground">{d}</span>)}
@@ -163,7 +166,8 @@ function VoiceRow({ label, fullLabel = label, detail, starred, selected, playing
         <Check aria-hidden className={cn('size-4 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
       </button>
       {onStar && (
-        <Button variant="outline" size="icon" onClick={onStar} aria-pressed={Boolean(starred)} aria-label={`${starred ? 'Remove star from' : 'Star'} ${fullLabel}`} className={cn('shrink-0', starred && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
+        <Button variant="outline" size="icon" onClick={onStar} aria-pressed={Boolean(starred)} aria-label={`${starred ? 'Remove star from' : 'Star'} ${fullLabel}`} className={cn('shrink-0', starred && WISP_HOST, starred && 'border-transparent')}>
+          {starred && <Wisp seed={label.length * 0.9} zoom={0.3} />}
           <Star aria-hidden fill={starred ? 'currentColor' : 'none'} />
         </Button>
       )}

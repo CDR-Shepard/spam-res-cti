@@ -141,10 +141,10 @@ export function WorkspaceBlock() {
             {t.id === auth.activeTenant?.id && <Check aria-hidden className="ml-auto size-4" />}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem disabled>
+        {/* Not available yet: it cannot be chosen, and the pointer shows the "not allowed" sign over it. */}
+        <DropdownMenuItem disabled className="data-[disabled]:pointer-events-auto data-[disabled]:cursor-not-allowed">
           <Plus aria-hidden />
           <span className="whitespace-nowrap">Add another organization</span>
-          <span className="ml-auto text-xs">Soon</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

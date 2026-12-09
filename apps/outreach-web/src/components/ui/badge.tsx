@@ -2,11 +2,12 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
+import { Wisp, WISP_HOST } from "@/components/wisp"
 
 /**
  * Soft tinted pills. The tone variants (success, warning, danger, neutral, live) are what StatusBadge uses; the
- * original shadcn names stay so every existing call site keeps working. "live" is the one place the lime brand
- * shows as a fill, always with ink text.
+ * original shadcn names stay so every existing call site keeps working. "live" is the one place the brand
+ * shows as a fill: it carries the wisp, the moving accent, with white text.
  */
 const badgeVariants = cva(
   "inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-full border border-transparent px-2.5 text-xs leading-none font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive [&>svg]:pointer-events-none [&>svg]:size-3",
@@ -26,7 +27,7 @@ const badgeVariants = cva(
         warning: "bg-warning-soft text-warning",
         danger: "bg-danger-soft text-destructive",
         neutral: "bg-secondary text-muted-foreground",
-        live: "bg-brand text-brand-foreground",
+        live: `${WISP_HOST} font-semibold`,
       },
     },
     defaultVariants: {
@@ -39,6 +40,7 @@ function Badge({
   className,
   variant = "default",
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<"span"> &
   VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
@@ -50,7 +52,9 @@ function Badge({
       data-variant={variant}
       className={cn(badgeVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {variant === "live" && !asChild ? <><Wisp seed={4.4} zoom={0.3} />{children}</> : children}
+    </Comp>
   )
 }
 

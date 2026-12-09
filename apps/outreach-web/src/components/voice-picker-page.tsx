@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { Wisp, WISP_HOST } from '@/components/wisp';
 import { clipUrl, getMyPicks, knownPicks, MAX_PICKS, pickLabels, saveMyPicks, togglePick, voiceLabel, voicePicksKeys, VOICES, type Voice } from '@/lib/voice-picker';
 import { EveryonesPicks } from './voice-picks-everyone';
 
@@ -92,8 +93,8 @@ export function VoicePickerPage() {
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
           {mine.isPending && <span className="text-sm text-muted-foreground">Loading…</span>}
           {mine.isSuccess && picks.length === 0 && <span className="text-sm text-muted-foreground">None yet</span>}
-          {pickLabels(picks).map((label) => (
-            <span key={label} className="rounded-full bg-brand px-2.5 py-0.5 text-[13px] font-semibold text-brand-foreground">{label}</span>
+          {pickLabels(picks).map((label, i) => (
+            <span key={label} className={cn(WISP_HOST, 'rounded-full px-2.5 py-0.5 text-[13px] font-semibold')}><Wisp seed={7 + i} zoom={0.3} />{label}</span>
           ))}
         </div>
         {saveWords && !mine.isError && <span aria-live="polite" className="text-[13px] text-muted-foreground">{saveWords}</span>}
@@ -139,7 +140,8 @@ function VoiceRow({ voice, playing, progress, picked, canPick, onPlay, onPick }:
           <span className="block h-full bg-foreground" style={{ width: `${Math.round(progress * 100)}%` }} />
         </span>
       </div>
-      <Button variant="outline" size="icon" onClick={onPick} disabled={!canPick} aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Pick'} ${label}`} className={cn(picked && 'border-foreground bg-brand text-brand-foreground hover:bg-brand')}>
+      <Button variant="outline" size="icon" onClick={onPick} disabled={!canPick} aria-pressed={picked} aria-label={`${picked ? 'Remove' : 'Pick'} ${label}`} className={cn(picked && WISP_HOST, picked && 'border-transparent')}>
+        {picked && <Wisp seed={voice.name.length + voice.style.length * 0.7} zoom={0.3} />}
         <Star aria-hidden fill={picked ? 'currentColor' : 'none'} />
       </Button>
     </div>
