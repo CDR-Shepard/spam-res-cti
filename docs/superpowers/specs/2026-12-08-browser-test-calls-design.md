@@ -39,9 +39,10 @@ person talks.
 
 - Two columns: the voice picker and a large prompt editor on the left; a "Test call" panel on the right with
   Run test, the live transcript, Mute and End call. Saved calls stay below.
-- Live transcript: the call sends `update` events over its own data channel, so no key reaches the browser. An
-  update can be the whole transcript or only its last lines, so `mergeLiveLines` lays each one over the end of
-  what is already known.
+- Live transcript: a browser call made with `createWebCall()` carries sound only (the SDK README says so; the first
+  real call confirmed it). The words come from Retell's monitor WebSocket, which carries the API key, so the server
+  listens to it per running call (`retell/live-transcript.ts`) and the page asks `GET /api/test-calls/:id/live`
+  about once a second. The key never reaches the browser.
 - Left out on purpose: Retell's settings column and its chat test. No cost wording anywhere.
 - Considered: a three-column copy of Retell's page including settings (team members only change voice and prompt,
   and those settings stay in Retell), and keeping the single column with a transcript under the buttons (does not

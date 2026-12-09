@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { RetellError } from '../retell/client.js';
+import type { LiveTranscript, LiveTranscripts } from '../retell/live-transcript.js';
 import { FakeRetell } from '../test/fake-retell.js';
 import { FakeTestCallStore } from '../test/fake-test-call-store.js';
 import { fakeDb, testConfig } from '../test/harness.js';
@@ -23,11 +24,15 @@ const auth = { authorization: 'Bearer t' };
 let app: FastifyInstance;
 let store: FakeTestCallStore;
 let retell: FakeRetell;
+/** A stand-in for the listener: records which calls it was told to watch and answers from `heard`. */
+let watching: Array<[string, string]>;
+let heard: Map<string, LiveTranscript>;
+const live: LiveTranscripts = { watch: (id, retellId) => { watching.push([id, retellId]); }, read: (id) => heard.get(id) ?? null, closeAll: () => {} };
 
 async function build(withRetell = true): Promise<void> {
   const db = fakeDb({ organizations: [org], users: [] }).db;
   const service = withRetell ? createTestCallService({ retell, agentId: 'agent_619', store }) : null;
-  app = await buildApp({ cfg: testConfig(), readiness: async () => ({ dbOk: true, jobsOk: true }), apiRoutes: [(scope) => registerTestCallRoutes(scope, { db, store, service })] });
+  app = await buildApp({ cfg: testConfig(), readiness: async () => ({ dbOk: true, jobsOk: true }), apiRoutes: [(scope) => registerTestCallRoutes(scope, { db, store, service, live: withRetell ? live : null })] });
 }
 const get = (url: string) => app.inject({ method: 'GET', url, headers: auth });
 const post = (url: string, payload: Record<string, unknown> = {}) => app.inject({ method: 'POST', url, headers: auth, payload });
@@ -38,6 +43,8 @@ beforeEach(async () => {
   store = new FakeTestCallStore();
   store.people.set('U1', 'Erick').set('U2', 'Scott');
   retell = new FakeRetell();
+  watching = [];
+  heard = new Map();
   await build();
 });
 afterEach(async () => { await app.close(); });
@@ -97,6 +104,8 @@ describe('test calls: starting one', () => {
   });
 
   it('stops a person at the daily limit', async () => {
+    // The route counts the last 24 hours by the real clock, so these calls are made "now".
+    store.clock = new Date();
     for (let i = 0; i < 60; i += 1) await store.create({ orgId: 'O1', userId: 'U1', voiceId: null, prompt: 'p' });
     const res = await post('/api/test-calls', { voiceId: null, prompt: 'x' });
     expect(res.statusCode).toBe(429);
@@ -121,6 +130,39 @@ describe('test calls: starting one', () => {
     expect(res.body).not.toContain('key_abc');
     expect(res.json().error).toMatch(/did not accept the key/);
     expect(store.rows[0]).toMatchObject({ status: 'failed', endReason: 'retell_error' });
+  });
+});
+
+describe('test calls: the words while the call is going', () => {
+  it('starts listening when the call starts, and hands the page what has been said', async () => {
+    const id = await create();
+    await post(`/api/test-calls/${id}/web-call`);
+    expect(watching).toEqual([[id, 'call_1']]);
+    expect((await get(`/api/test-calls/${id}/live`)).json()).toEqual({ lines: [], ended: false });
+    heard.set(id, { lines: [{ role: 'agent', content: 'Hi, this is Alex.' }], ended: false });
+    expect((await get(`/api/test-calls/${id}/live`)).json()).toEqual({ lines: [{ role: 'agent', content: 'Hi, this is Alex.' }], ended: false });
+  });
+
+  it('says nothing more is coming for a call that never started or has finished', async () => {
+    const id = await create();
+    expect((await get(`/api/test-calls/${id}/live`)).json()).toEqual({ lines: [], ended: true });
+    expect(watching).toEqual([]);
+    await post(`/api/test-calls/${id}/web-call`);
+    await store.update(id, { status: 'ended' });
+    watching = [];
+    expect((await get(`/api/test-calls/${id}/live`)).json()).toEqual({ lines: [], ended: true });
+    expect(watching).toEqual([]);
+  });
+
+  it('is only for the person who made the call, or an admin', async () => {
+    const id = await create();
+    await post(`/api/test-calls/${id}/web-call`);
+    state.session = scott;
+    expect((await get(`/api/test-calls/${id}/live`)).statusCode).toBe(404);
+    state.session = admin;
+    expect((await get(`/api/test-calls/${id}/live`)).statusCode).toBe(200);
+    state.session = null;
+    expect((await get(`/api/test-calls/${id}/live`)).statusCode).toBe(401);
   });
 });
 

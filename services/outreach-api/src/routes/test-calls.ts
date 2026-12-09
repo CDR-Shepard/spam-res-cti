@@ -4,10 +4,11 @@
  * tenant's. The Retell key stays on this server: the browser's Retell library asks this route to create the call.
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { TEST_CALLS_PER_DAY, BrowserCallCreateRequest, BrowserCallNotesRequest, type BrowserCall, type BrowserCallListResponse, type BrowserCallResponse, type BrowserCallSetupResponse } from '@cti/contracts';
+import { TEST_CALLS_PER_DAY, BrowserCallCreateRequest, BrowserCallNotesRequest, type BrowserCall, type BrowserCallListResponse, type BrowserCallLiveResponse, type BrowserCallResponse, type BrowserCallSetupResponse } from '@cti/contracts';
 import type { Db } from '@cti/db';
 import { sendError } from '../http/errors.js';
 import { RetellError } from '../retell/client.js';
+import type { LiveTranscripts } from '../retell/live-transcript.js';
 import { isSettled, TestCallProblem, type TestCallService } from '../test-calls/service.js';
 import type { TestCallRow, TestCallStore } from '../test-calls/store.js';
 import { requireAdmin, requireContext, type RequestContext } from '../tenancy/scope.js';
@@ -17,10 +18,14 @@ export interface TestCallRouteDeps {
   store: TestCallStore;
   /** null = Retell is not configured (no key or agent id). */
   service: TestCallService | null;
+  /** Listens to running calls for what is being said. null = not available (no key). */
+  live: LiveTranscripts | null;
 }
 
 /** Calls cost Retell minutes: a person starts at most this many a minute. */
 const START_RATE_LIMIT = { max: 12, timeWindow: '1 minute' };
+/** The page asks for the live words about once a second while a call runs. */
+const LIVE_RATE_LIMIT = { max: 150, timeWindow: '1 minute' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const NOT_SET_UP = 'Test calls are not set up yet: the Retell key has not been added.';
 const RETELL_DOWN = 'Retell did not go through with that. Try again shortly.';
@@ -33,7 +38,7 @@ function toDto(row: TestCallRow, ctx: RequestContext): BrowserCall {
 const isAdmin = (ctx: RequestContext): boolean => Boolean(ctx.session.isAdmin || ctx.session.isSuperAdmin);
 
 export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCallRouteDeps): Promise<void> {
-  const { db, store, service } = deps;
+  const { db, store, service, live } = deps;
 
   /** A Retell failure in words the person can use; the detail goes to the log only. */
   function retellFailure(reply: FastifyReply, err: unknown): FastifyReply {
@@ -105,6 +110,7 @@ export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCal
     try {
       const { retellCallId, answer } = await service.start(row);
       await store.update(row.id, { retellCallId });
+      live?.watch(row.id, retellCallId);
       return answer;
     } catch (err) {
       await store.update(row.id, { status: 'failed', endedAt: new Date(), endReason: err instanceof TestCallProblem ? 'could_not_start' : 'retell_error' });
@@ -132,6 +138,19 @@ export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCal
       }
     }
     return { call: toDto(current, ctx) } satisfies BrowserCallResponse;
+  });
+
+  /** What has been said so far on a call that is still going. The page asks again and again while the person talks. */
+  app.get<{ Params: { id: string } }>('/test-calls/:id/live', { config: { rateLimit: LIVE_RATE_LIMIT } }, async (req, reply) => {
+    const ctx = await requireContext(db, req, reply);
+    if (!ctx) return;
+    const row = await visible(ctx, req.params.id, reply);
+    if (!row) return;
+    const running = row.status === 'started' && row.retellCallId !== null;
+    // Another process may have started the call (or this one restarted): start listening here.
+    if (running && live) live.watch(row.id, row.retellCallId!);
+    const heard = live?.read(row.id) ?? null;
+    return (heard ?? { lines: [], ended: !running || !live }) satisfies BrowserCallLiveResponse;
   });
 
   app.patch<{ Params: { id: string } }>('/test-calls/:id', async (req, reply) => {

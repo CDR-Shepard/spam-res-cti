@@ -38,6 +38,7 @@ import { registerPasswordAuthRoutes } from './routes/auth-password.js';
 import { registerVoicePickRoutes } from './routes/voice-picks.js';
 import { registerTestCallRoutes } from './routes/test-calls.js';
 import { httpRetellApi } from './retell/client.js';
+import { createLiveTranscripts, type LiveSocket } from './retell/live-transcript.js';
 import { createTestCallService } from './test-calls/service.js';
 import { dbTestCallStore } from './test-calls/store.js';
 import { dbVoicePickStore } from './voice-picks/store.js';
@@ -205,6 +206,10 @@ async function main(): Promise<void> {
   const testCalls = cfg.RETELL_API_KEY && cfg.RETELL_AGENT_ID
     ? createTestCallService({ retell: httpRetellApi(cfg.RETELL_API_KEY), agentId: cfg.RETELL_AGENT_ID, store: testCallStore })
     : null;
+  // The words of a running test call come from a Retell stream that needs the key, so this server listens to it.
+  const liveTranscripts = cfg.RETELL_API_KEY
+    ? createLiveTranscripts({ apiKey: cfg.RETELL_API_KEY, openSocket: (url, protocols) => new (globalThis as unknown as { WebSocket: new (url: string, protocols: string[]) => LiveSocket }).WebSocket(url, protocols) })
+    : null;
   const app = await buildApp({
     cfg,
     build,
@@ -217,7 +222,7 @@ async function main(): Promise<void> {
       (scope) => registerAdminTenantRoutes(scope, { db, idp }),
       (scope) => registerTeamRoutes(scope, { db, idp, passwords }),
       (scope) => registerVoicePickRoutes(scope, { db, store: dbVoicePickStore(db) }),
-      (scope) => registerTestCallRoutes(scope, { db, store: testCallStore, service: testCalls }),
+      (scope) => registerTestCallRoutes(scope, { db, store: testCallStore, service: testCalls, live: testCalls ? liveTranscripts : null }),
       (scope) => registerConnectionRoutes(scope, { db, cfg, clients }),
       (scope) => registerCampaignRoutes(scope, { db, clients }),
       (scope) => registerCampaignSelectionRoutes(scope, { db, clients, cache: memberCache }),

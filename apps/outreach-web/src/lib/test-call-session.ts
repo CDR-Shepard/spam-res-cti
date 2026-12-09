@@ -1,17 +1,9 @@
 import { RetellClient } from 'retell-client-js-sdk';
 import { apiSession } from './api';
-import { mergeLiveLines, spokenLines, type LiveLine } from './live-transcript';
 
 export type LiveStatus = 'connecting' | 'live' | 'ended';
 export interface LiveCall { end(): Promise<void>; mute(): void; unmute(): void }
-export interface LiveCallHooks {
-  onStatus(status: LiveStatus): void;
-  onError(message: string): void;
-  /** What has been said so far, each time the call sends more. */
-  onLines(lines: readonly LiveLine[]): void;
-  /** Alex started or stopped talking. */
-  onTalking(talking: boolean): void;
-}
+export interface LiveCallHooks { onStatus(status: LiveStatus): void; onError(message: string): void }
 
 const MIC_BLOCKED = 'The browser did not allow the microphone. Allow it for this site, then start again.';
 
@@ -46,24 +38,12 @@ export function joinTestCall(testCallId: string, hooks: LiveCallHooks): LiveCall
   };
   // The key is never sent anywhere: the only request that would carry it goes to our server, with our own sign-in.
   const client = new RetellClient({ key: 'unused', fetch: viaOurServer });
-  // The call itself sends what is being said as it goes; no key is involved.
-  let lines: readonly LiveLine[] = [];
+  // The call carries sound only. What is said comes from our server (see getTestCallLive), which holds the key.
   const session = client.createWebCall({
     agent_id: 'set-by-server',
     hooks: {
-      onStatus: (status) => {
-        if (status === 'ended') hooks.onTalking(false);
-        if (status === 'connecting' || status === 'live' || status === 'ended') hooks.onStatus(status);
-      },
+      onStatus: (status) => { if (status === 'connecting' || status === 'live' || status === 'ended') hooks.onStatus(status); },
       onError: (err) => hooks.onError(liveCallErrorWords(err)),
-      onUpdate: (event) => {
-        const next = mergeLiveLines(lines, spokenLines(event.transcript));
-        if (next === lines) return;
-        lines = next;
-        hooks.onLines(lines);
-      },
-      onAgentStartTalking: () => hooks.onTalking(true),
-      onAgentStopTalking: () => hooks.onTalking(false),
     },
   });
   return { end: () => session.end(), mute: () => session.mute(), unmute: () => session.unmute() };

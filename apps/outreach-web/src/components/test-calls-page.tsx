@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { TEST_CALL_PROMPT_MAX } from '@cti/contracts';
+import { TEST_CALL_PROMPT_MAX, type BrowserCallLine } from '@cti/contracts';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -8,14 +8,15 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/outreach-words';
-import type { LiveLine } from '@/lib/live-transcript';
 import { joinTestCall, type LiveCall } from '@/lib/test-call-session';
-import { BETA_NOTICE, createTestCall, getTestCallSetup, TEST_CALLS_OPEN, testCallKeys } from '@/lib/test-calls';
+import { BETA_NOTICE, createTestCall, getTestCallLive, getTestCallSetup, TEST_CALLS_OPEN, testCallKeys } from '@/lib/test-calls';
 import { getMyPicks, knownPicks, voiceLabel, voicePicksKeys, VOICES } from '@/lib/voice-picker';
 import { TestCallList } from './test-call-list';
 import { TestCallPanel, type CallPhase } from './test-call-panel';
 
 const LIVE_VOICE = '';
+const LIVE_ASK_MS = 1_000;
+const NO_LINES: readonly BrowserCallLine[] = [];
 
 /**
  * Test calls: talk to Alex (the inbound agent) in the browser with a chosen voice and an edited prompt, instead of
@@ -38,8 +39,6 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   const prompt = edited ?? livePrompt ?? '';
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [muted, setMuted] = useState(false);
-  const [talking, setTalking] = useState(false);
-  const [lines, setLines] = useState<readonly LiveLine[]>([]);
   const [problem, setProblem] = useState('');
   const [watchId, setWatchId] = useState<string | null>(null);
   const liveRef = useRef<LiveCall | null>(null);
@@ -55,7 +54,7 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
 
   const start = useMutation({
     mutationFn: () => createTestCall({ voiceId: voiceId === LIVE_VOICE ? null : voiceId, prompt }),
-    onMutate: () => { setProblem(''); setMuted(false); setTalking(false); setLines([]); setPhase('starting'); },
+    onMutate: () => { setProblem(''); setMuted(false); setWatchId(null); setPhase('starting'); },
     onError: (err) => { setPhase('idle'); setProblem(errorText(err)); },
     onSuccess: (call) => {
       // The page was left while the call was being saved: do not open a microphone nobody can hang up.
@@ -64,15 +63,29 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
       liveRef.current = joinTestCall(call.id, {
         onStatus: (status) => {
           setPhase(status);
-          if (status === 'ended') { liveRef.current = null; refreshLists(); void qc.invalidateQueries({ queryKey: testCallKeys.one(call.id) }); }
+          if (status === 'ended') {
+            liveRef.current = null;
+            refreshLists();
+            void qc.invalidateQueries({ queryKey: testCallKeys.one(call.id) });
+            // One last ask, for the words said just before the call ended.
+            void qc.invalidateQueries({ queryKey: testCallKeys.live(call.id) });
+          }
         },
         onError: (message) => setProblem(message),
-        onLines: setLines,
-        onTalking: setTalking,
       });
       refreshLists();
     },
   });
+
+  // The words of the call, as they are said: the server listens to Retell and the page asks it about once a second.
+  const heard = useQuery({
+    queryKey: testCallKeys.live(watchId ?? 'none'),
+    queryFn: () => getTestCallLive(watchId!),
+    enabled: watchId !== null && phase !== 'idle' && phase !== 'starting',
+    retry: false,
+    refetchInterval: (query) => ((phase === 'connecting' || phase === 'live') && query.state.data?.ended !== true ? LIVE_ASK_MS : false),
+  });
+  const lines = watchId !== null ? heard.data?.lines ?? NO_LINES : NO_LINES;
 
   const onCall = phase === 'starting' || phase === 'connecting' || phase === 'live';
   const ready = open && setup.data?.ready === true;
@@ -134,8 +147,8 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
           phase={phase}
           canStart={ready && prompt.trim() !== ''}
           muted={muted}
-          talking={talking}
           lines={lines}
+          wordsUnavailable={phase === 'live' && lines.length === 0 && (heard.isError || heard.data?.ended === true)}
           problem={problem}
           onStart={() => start.mutate()}
           onEnd={hangUp}

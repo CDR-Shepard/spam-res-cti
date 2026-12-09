@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AudioLines, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { LiveLine } from '@/lib/live-transcript';
+import type { BrowserCallLine } from '@cti/contracts';
 import type { LiveStatus } from '@/lib/test-call-session';
 
 export type CallPhase = 'idle' | 'starting' | LiveStatus;
@@ -19,8 +19,9 @@ export interface TestCallPanelProps {
   /** Run test can be pressed: test calls are set up and there is a prompt. */
   canStart: boolean;
   muted: boolean;
-  talking: boolean;
-  lines: readonly LiveLine[];
+  lines: readonly BrowserCallLine[];
+  /** The server could not get the words for this call while it runs (they are still saved afterwards). */
+  wordsUnavailable: boolean;
   problem: string;
   onStart(): void;
   onEnd(): void;
@@ -28,7 +29,7 @@ export interface TestCallPanelProps {
 }
 
 /** The right-hand side of Test calls: start a call, watch what is said as it is said, mute and hang up. */
-export function TestCallPanel({ phase, canStart, muted, talking, lines, problem, onStart, onEnd, onToggleMute }: TestCallPanelProps) {
+export function TestCallPanel({ phase, canStart, muted, lines, wordsUnavailable, problem, onStart, onEnd, onToggleMute }: TestCallPanelProps) {
   const onCall = phase === 'starting' || phase === 'connecting' || phase === 'live';
   const showLines = onCall || lines.length > 0;
   return (
@@ -36,7 +37,7 @@ export function TestCallPanel({ phase, canStart, muted, talking, lines, problem,
       <h2 id="test-call-panel-title" className="border-b px-5 py-3 text-sm font-semibold">Test call</h2>
       <div className="flex min-h-0 flex-1 flex-col">
         {showLines
-          ? <LiveTranscript lines={lines} talking={talking} waiting={onCall} />
+          ? <LiveTranscript lines={lines} waiting={onCall} unavailable={wordsUnavailable} />
           : (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center">
               <span className="grid size-10 place-items-center rounded-lg border bg-muted/50 text-muted-foreground"><AudioLines aria-hidden className="size-5" /></span>
@@ -67,7 +68,7 @@ export function TestCallPanel({ phase, canStart, muted, talking, lines, problem,
 /** How close to the bottom still counts as "following along", in pixels. */
 const NEAR_BOTTOM_PX = 48;
 
-function LiveTranscript({ lines, talking, waiting }: { lines: readonly LiveLine[]; talking: boolean; waiting: boolean }) {
+function LiveTranscript({ lines, waiting, unavailable }: { lines: readonly BrowserCallLine[]; waiting: boolean; unavailable: boolean }) {
   // Keep the newest line in view, as a chat does, unless the person has scrolled up to read. Only this box is
   // scrolled, never the page.
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -76,14 +77,18 @@ function LiveTranscript({ lines, talking, waiting }: { lines: readonly LiveLine[
   useEffect(() => {
     const box = boxRef.current;
     if (box && followRef.current) box.scrollTop = box.scrollHeight;
-  }, [lines.length, last, talking]);
+  }, [lines.length, last]);
   const onScroll = () => {
     const box = boxRef.current;
     if (box) followRef.current = box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM_PX;
   };
   return (
     <div ref={boxRef} onScroll={onScroll} tabIndex={0} role="log" aria-label="Live transcript" className="flex-1 overflow-y-auto px-5 py-4 text-sm leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-      {lines.length === 0 && waiting && <p className="text-muted-foreground">Waiting for the first words…</p>}
+      {lines.length === 0 && waiting && (
+        <p className="text-muted-foreground">
+          {unavailable ? 'The words are not coming through live on this call. The full transcript is saved when it ends.' : 'Waiting for the first words…'}
+        </p>
+      )}
       <ol className="space-y-3">
         {lines.map((line, i) => (
           // Lines can repeat word for word ("Yes."), so the index is the key.
@@ -93,7 +98,6 @@ function LiveTranscript({ lines, talking, waiting }: { lines: readonly LiveLine[
           </li>
         ))}
       </ol>
-      <p aria-hidden className="mt-2 h-5 text-[13px] text-muted-foreground">{talking ? 'Alex is talking…' : ''}</p>
     </div>
   );
 }

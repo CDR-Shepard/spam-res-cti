@@ -58,6 +58,14 @@ export type BrowserCallResponse = z.infer<typeof BrowserCallResponse>;
 export const BrowserCallListResponse = z.object({ calls: z.array(BrowserCall) });
 export type BrowserCallListResponse = z.infer<typeof BrowserCallListResponse>;
 
+/** One thing said on a call that is still going. */
+export const BrowserCallLine = z.object({ role: z.enum(['agent', 'user']), content: z.string() });
+export type BrowserCallLine = z.infer<typeof BrowserCallLine>;
+
+/** GET /api/test-calls/:id/live: what has been said so far on a running call. `ended` = nothing more is coming. */
+export const BrowserCallLiveResponse = z.object({ lines: z.array(BrowserCallLine), ended: z.boolean() });
+export type BrowserCallLiveResponse = z.infer<typeof BrowserCallLiveResponse>;
+
 /** PATCH /api/test-calls/:id: the caller's own notes. */
 export const BrowserCallNotesRequest = z.object({ notes: z.string().max(TEST_CALL_NOTES_MAX) });
 export type BrowserCallNotesRequest = z.infer<typeof BrowserCallNotesRequest>;

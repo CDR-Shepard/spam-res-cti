@@ -17,7 +17,7 @@ vi.mock('../lib/test-call-session', () => ({
 }));
 
 interface Sent { url: string; method: string; body: unknown }
-interface FakeServer { setup: unknown; picks: string[]; calls: BrowserCall[]; failCreate: boolean }
+interface FakeServer { setup: unknown; picks: string[]; calls: BrowserCall[]; failCreate: boolean; live: { lines: Array<{ role: 'agent' | 'user'; content: string }>; ended: boolean } }
 let server: FakeServer;
 let sent: Sent[];
 const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -30,7 +30,7 @@ beforeEach(() => {
   live.joined = [];
   live.hooks = null;
   live.end.mockClear(); live.mute.mockClear(); live.unmute.mockClear();
-  server = { setup: { ready: true, problem: null, livePrompt: 'You are Alex.' }, picks: ['siren'], calls: [], failCreate: false };
+  server = { setup: { ready: true, problem: null, livePrompt: 'You are Alex.' }, picks: ['siren'], calls: [], failCreate: false, live: { lines: [], ended: false } };
   sent = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).replace(/^https?:\/\/[^/]+/, '');
@@ -43,10 +43,11 @@ beforeEach(() => {
     if (url === '/api/test-calls?scope=everyone') return jsonResponse(200, { calls: server.calls });
     if (url === '/api/test-calls' && method === 'POST') {
       if (server.failCreate) return jsonResponse(503, { error: 'Test calls are not set up yet: the Retell key has not been added.', code: 'NOT_SET_UP' });
-      const made = aCall({ id: 'new1', status: 'created', durationMs: null, transcript: null, recordingUrl: null, endReason: null, ...(body as object) });
+      const made = aCall({ id: `new${server.calls.filter((c) => c.id.startsWith('new')).length + 1}`, status: 'created', durationMs: null, transcript: null, recordingUrl: null, endReason: null, ...(body as object) });
       server.calls = [made, ...server.calls];
       return jsonResponse(201, { call: made });
     }
+    if (url.endsWith('/live')) return jsonResponse(200, server.live);
     const id = url.replace('/api/test-calls/', '');
     const found = server.calls.find((c) => c.id === id);
     if (!found) return jsonResponse(404, { error: 'nf', code: 'NOT_FOUND' });
@@ -105,17 +106,21 @@ describe('TestCallsPage', () => {
     act(() => live.hooks!.onStatus('live'));
     const transcript = screen.getByRole('log', { name: 'Live transcript' });
     expect(within(transcript).getByText('Waiting for the first words…')).toBeInTheDocument();
-    act(() => { live.hooks!.onTalking(true); live.hooks!.onLines([{ role: 'agent', content: 'Hey, thanks for calling.' }]); });
-    expect(within(transcript).getByText('Hey, thanks for calling.')).toBeInTheDocument();
-    expect(within(transcript).getByText('Alex is talking…')).toBeInTheDocument();
-    act(() => { live.hooks!.onTalking(false); live.hooks!.onLines([{ role: 'agent', content: 'Hey, thanks for calling.' }, { role: 'user', content: 'I got your letter.' }]); });
+    // The page keeps asking the server, about once a second, and shows whatever it has heard so far.
+    server.live = { lines: [{ role: 'agent', content: 'Hey, thanks for calling.' }], ended: false };
+    expect(await within(transcript).findByText('Hey, thanks for calling.', {}, { timeout: 3_000 })).toBeInTheDocument();
+    server.live = { lines: [{ role: 'agent', content: 'Hey, thanks for calling.' }, { role: 'user', content: 'I got your letter.' }], ended: false };
+    expect(await within(transcript).findByText('I got your letter.', {}, { timeout: 3_000 })).toBeInTheDocument();
     expect(within(transcript).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['AlexHey, thanks for calling.', 'YouI got your letter.']);
+    expect(sent.filter((s) => s.url === '/api/test-calls/new1/live').length).toBeGreaterThan(1);
+    server.live = { lines: [...server.live.lines, { role: 'agent', content: 'Bye now.' }], ended: true };
     act(() => live.hooks!.onStatus('ended'));
-    expect(screen.getByText('I got your letter.')).toBeInTheDocument();
+    expect(await screen.findByText('Bye now.', {}, { timeout: 3_000 })).toBeInTheDocument();
+    server.live = { lines: [], ended: false };
     await user.click(screen.getByRole('button', { name: 'Run another test' }));
     await waitFor(() => expect(live.joined).toHaveLength(2));
     expect(screen.queryByText('I got your letter.')).toBeNull();
-  });
+  }, 15_000);
 
   it('the live voice is sent as no voice at all', async () => {
     const user = userEvent.setup();

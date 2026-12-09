@@ -1,4 +1,4 @@
-import { BrowserCallListResponse, BrowserCallResponse, BrowserCallSetupResponse, type BrowserCall } from '@cti/contracts';
+import { BrowserCallListResponse, BrowserCallLiveResponse, BrowserCallResponse, BrowserCallSetupResponse, type BrowserCall } from '@cti/contracts';
 import { api, json } from './api';
 
 /**
@@ -12,6 +12,7 @@ export const testCallKeys = {
   setup: ['test-calls', 'setup'] as const,
   list: (scope: 'mine' | 'everyone') => ['test-calls', 'list', scope] as const,
   one: (id: string) => ['test-calls', 'one', id] as const,
+  live: (id: string) => ['test-calls', 'live', id] as const,
 };
 
 export const getTestCallSetup = (): Promise<BrowserCallSetupResponse> => api('/api/test-calls/setup', BrowserCallSetupResponse);
@@ -28,6 +29,9 @@ export async function createTestCall(input: { voiceId: string | null; prompt: st
 export async function getTestCall(id: string): Promise<BrowserCall> {
   return (await api(`/api/test-calls/${id}`, BrowserCallResponse)).call;
 }
+
+/** What has been said so far on a call that is still going (the server listens to Retell for it). */
+export const getTestCallLive = (id: string): Promise<BrowserCallLiveResponse> => api(`/api/test-calls/${id}/live`, BrowserCallLiveResponse);
 
 export async function saveTestCallNotes(id: string, notes: string): Promise<BrowserCall> {
   return (await api(`/api/test-calls/${id}`, BrowserCallResponse, { method: 'PATCH', body: json({ notes }) })).call;
