@@ -31,6 +31,12 @@ export const outreachTestCalls = pgTable(
     notes: text('notes').default('').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }),
+    /** The saved setup the call ran on (migration 0066); NULL = none. */
+    setupId: uuid('setup_id'),
+    /** That setup's version; NULL = it ran on unsaved changes, or on no setup. */
+    setupVersion: integer('setup_version'),
+    /** The caller's quick verdict (migration 0066): good, meh or bad; NULL = not rated. */
+    rating: text('rating'),
   },
   (t) => ({
     orgCreated: index('outreach_test_calls_org_created_idx').on(t.orgId, t.createdAt.desc()),
@@ -57,3 +63,35 @@ export const outreachRetellVoices = pgTable('outreach_retell_voices', {
   retellVoiceId: text('retell_voice_id').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** A saved setup for test calls (migration 0066): the row is the working copy; versions are the numbered copies. */
+export const outreachTestSetups = pgTable(
+  'outreach_test_setups',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orgId: uuid('org_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    name: text('name').notNull(),
+    /** The Voice picker slug; NULL = the agent's own live voice. */
+    voiceId: text('voice_id'),
+    prompt: text('prompt').default('').notNull(),
+    /** The newest saved version's number. */
+    version: integer('version').default(0).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => ({ userUpdated: index('outreach_test_setups_user_updated_idx').on(t.userId, t.updatedAt.desc()) }),
+);
+
+export const outreachTestSetupVersions = pgTable(
+  'outreach_test_setup_versions',
+  {
+    setupId: uuid('setup_id').notNull(),
+    number: integer('number').notNull(),
+    voiceId: text('voice_id'),
+    prompt: text('prompt').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ pk: primaryKey({ name: 'outreach_test_setup_versions_pk', columns: [t.setupId, t.number] }) }),
+);

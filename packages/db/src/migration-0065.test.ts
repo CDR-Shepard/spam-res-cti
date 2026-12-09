@@ -16,7 +16,8 @@ describe('migration 0065', () => {
       const { name, columns, indexes } = getTableConfig(table);
       const body = sql.slice(sql.indexOf(`CREATE TABLE IF NOT EXISTS "${name}"`));
       expect(body.startsWith('CREATE TABLE')).toBe(true);
-      for (const c of columns) expect(body.slice(0, body.indexOf(');'))).toContain(`"${c.name}" `);
+      // setup_id, setup_version and rating were added to the calls table later, by 0066.
+      for (const c of columns.filter((c) => !c.name.startsWith('setup_') && c.name !== 'rating')) expect(body.slice(0, body.indexOf(');'))).toContain(`"${c.name}" `);
       for (const i of indexes) expect(sql).toContain(`"${i.config.name}"`);
     }
     expect(sql).toContain('CONSTRAINT "outreach_retell_llms_pk" PRIMARY KEY ("base_llm_id", "prompt_hash")');

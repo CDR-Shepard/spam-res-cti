@@ -37,6 +37,8 @@ import { registerSalesforceAuthRoutes } from './routes/auth-salesforce.js';
 import { registerPasswordAuthRoutes } from './routes/auth-password.js';
 import { registerVoicePickRoutes } from './routes/voice-picks.js';
 import { registerTestCallRoutes } from './routes/test-calls.js';
+import { registerTestSetupRoutes } from './routes/test-setups.js';
+import { dbTestSetupStore } from './test-setups/store.js';
 import { httpRetellApi } from './retell/client.js';
 import { createLiveTranscripts, type LiveSocket } from './retell/live-transcript.js';
 import { createTestCallService } from './test-calls/service.js';
@@ -203,6 +205,7 @@ async function main(): Promise<void> {
   const passwords = { store: dbPasswordLoginStore(db) };
   // Test calls: browser calls to the inbound agent on Retell. Without the key and the agent id the page says it is not set up.
   const testCallStore = dbTestCallStore(db);
+  const testSetupStore = dbTestSetupStore(db);
   const testCalls = cfg.RETELL_API_KEY && cfg.RETELL_AGENT_ID
     ? createTestCallService({ retell: httpRetellApi(cfg.RETELL_API_KEY), agentId: cfg.RETELL_AGENT_ID, store: testCallStore })
     : null;
@@ -222,7 +225,8 @@ async function main(): Promise<void> {
       (scope) => registerAdminTenantRoutes(scope, { db, idp }),
       (scope) => registerTeamRoutes(scope, { db, idp, passwords }),
       (scope) => registerVoicePickRoutes(scope, { db, store: dbVoicePickStore(db) }),
-      (scope) => registerTestCallRoutes(scope, { db, store: testCallStore, service: testCalls, live: testCalls ? liveTranscripts : null }),
+      (scope) => registerTestCallRoutes(scope, { db, store: testCallStore, setups: testSetupStore, service: testCalls, live: testCalls ? liveTranscripts : null }),
+      (scope) => registerTestSetupRoutes(scope, { db, store: testSetupStore }),
       (scope) => registerConnectionRoutes(scope, { db, cfg, clients }),
       (scope) => registerCampaignRoutes(scope, { db, clients }),
       (scope) => registerCampaignSelectionRoutes(scope, { db, clients, cache: memberCache }),

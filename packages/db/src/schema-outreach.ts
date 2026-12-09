@@ -435,5 +435,5 @@ export * from './schema-outreach-password-logins.js';
 // The Voice picker page's stars (migration 0064).
 export * from './schema-outreach-voice-picks.js';
 
-// The Test calls page: browser calls to the inbound agent on Retell (migration 0065).
+// The Test calls page: browser calls to the inbound agent on Retell (migration 0065), and saved setups (0066).
 export * from './schema-outreach-test-calls.js';

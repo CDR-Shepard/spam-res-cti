@@ -7,6 +7,8 @@ import { FakeRetell } from '../test/fake-retell.js';
 import { FakeTestCallStore } from '../test/fake-test-call-store.js';
 import { fakeDb, testConfig } from '../test/harness.js';
 import { createTestCallService } from '../test-calls/service.js';
+import { memoryTestSetupStore } from '../test-setups/memory-store.js';
+import type { TestSetupStore } from '../test-setups/store.js';
 import { NOT_SET_UP, registerTestCallRoutes } from './test-calls.js';
 
 const state = vi.hoisted(() => ({ session: null as Record<string, unknown> | null }));
@@ -24,6 +26,7 @@ const auth = { authorization: 'Bearer t' };
 let app: FastifyInstance;
 let store: FakeTestCallStore;
 let retell: FakeRetell;
+let setups: TestSetupStore;
 /** A stand-in for the listener: records which calls it was told to watch and answers from `heard`. */
 let watching: Array<[string, string]>;
 let heard: Map<string, LiveTranscript>;
@@ -32,7 +35,7 @@ const live: LiveTranscripts = { watch: (id, retellId) => { watching.push([id, re
 async function build(withRetell = true): Promise<void> {
   const db = fakeDb({ organizations: [org], users: [] }).db;
   const service = withRetell ? createTestCallService({ retell, agentId: 'agent_619', store }) : null;
-  app = await buildApp({ cfg: testConfig(), readiness: async () => ({ dbOk: true, jobsOk: true }), apiRoutes: [(scope) => registerTestCallRoutes(scope, { db, store, service, live: withRetell ? live : null })] });
+  app = await buildApp({ cfg: testConfig(), readiness: async () => ({ dbOk: true, jobsOk: true }), apiRoutes: [(scope) => registerTestCallRoutes(scope, { db, store, setups, service, live: withRetell ? live : null })] });
 }
 const get = (url: string) => app.inject({ method: 'GET', url, headers: auth });
 const post = (url: string, payload: Record<string, unknown> = {}) => app.inject({ method: 'POST', url, headers: auth, payload });
@@ -43,6 +46,7 @@ beforeEach(async () => {
   store = new FakeTestCallStore();
   store.people.set('U1', 'Erick').set('U2', 'Scott');
   retell = new FakeRetell();
+  setups = memoryTestSetupStore();
   watching = [];
   heard = new Map();
   await build();
@@ -225,5 +229,43 @@ describe('test calls: results, lists and notes', () => {
     const id = await create();
     store.rows = store.rows.map((r) => ({ ...r, orgId: 'O2' }));
     expect((await get(`/api/test-calls/${id}`)).statusCode).toBe(404);
+  });
+});
+
+describe('test calls: the setup a call ran on', () => {
+  const mine = { orgId: 'O1', userId: 'U1' };
+
+  it('records the saved version when the call runs on exactly what was saved', async () => {
+    const setupId = await setups.create(mine, { name: 'Friendly', voiceId: null, prompt: 'You are Alex.' });
+    store.setupNames.set(setupId, 'Friendly');
+    const res = await post('/api/test-calls', { voiceId: null, prompt: 'You are Alex.', setupId });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().call.setup).toEqual({ id: setupId, name: 'Friendly', version: 1 });
+  });
+
+  it('records no version when the call runs on unsaved changes', async () => {
+    const setupId = await setups.create(mine, { name: 'Friendly', voiceId: null, prompt: 'You are Alex.' });
+    store.setupNames.set(setupId, 'Friendly');
+    await setups.update(mine, setupId, { prompt: 'You are Alex. Be brief.' });
+    const res = await post('/api/test-calls', { voiceId: null, prompt: 'You are Alex. Be brief.', setupId });
+    expect(res.json().call.setup).toEqual({ id: setupId, name: 'Friendly', version: null });
+  });
+
+  it('records the old version when the call runs on one that was put back', async () => {
+    const setupId = await setups.create(mine, { name: 'Friendly', voiceId: null, prompt: 'First.' });
+    store.setupNames.set(setupId, 'Friendly');
+    await setups.update(mine, setupId, { prompt: 'Second.' });
+    await setups.saveVersion(mine, setupId);
+    await setups.restore(mine, setupId, 1);
+    const res = await post('/api/test-calls', { voiceId: null, prompt: 'First.', setupId });
+    expect(res.json().call.setup).toEqual({ id: setupId, name: 'Friendly', version: 1 });
+  });
+
+  it('refuses a setup that is someone else\'s, and leaves calls without a setup as they were', async () => {
+    const theirs = await setups.create({ orgId: 'O1', userId: 'U2' }, { name: 'Scott\'s', voiceId: null, prompt: 'P' });
+    expect((await post('/api/test-calls', { voiceId: null, prompt: 'P', setupId: theirs })).statusCode).toBe(404);
+    expect((await post('/api/test-calls', { voiceId: null, prompt: 'P', setupId: 'not-an-id' })).statusCode).toBe(400);
+    expect(store.rows).toEqual([]);
+    expect((await post('/api/test-calls', { voiceId: null, prompt: 'P' })).json().call.setup).toBeNull();
   });
 });

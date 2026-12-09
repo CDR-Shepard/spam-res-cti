@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { BrowserCall } from '@cti/contracts';
+import type { BrowserCall, TestSetup, TestSetupVersion } from '@cti/contracts';
 import { renderWithProviders } from '../test/render';
 import type { LiveCallHooks } from '../lib/test-call-session';
 import { TestCallsPage } from './test-calls-page';
@@ -17,7 +17,8 @@ vi.mock('../lib/test-call-session', () => ({
 }));
 
 interface Sent { url: string; method: string; body: unknown }
-interface FakeServer { setup: unknown; picks: string[]; calls: BrowserCall[]; failCreate: boolean; live: { lines: Array<{ role: 'agent' | 'user'; content: string }>; ended: boolean } }
+interface FakeSetup extends TestSetup { versions: TestSetupVersion[] }
+interface FakeServer { setup: unknown; picks: string[]; calls: BrowserCall[]; setups: FakeSetup[]; down?: boolean; slowSetups?: boolean; release?: () => void; failCreate: boolean; live: { lines: Array<{ role: 'agent' | 'user'; content: string }>; ended: boolean } }
 let server: FakeServer;
 let sent: Sent[];
 const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -26,11 +27,47 @@ const aCall = (over: Partial<BrowserCall> = {}): BrowserCall => ({
   recordingUrl: 'https://rec/c1.wav', endReason: 'user_hangup', notes: '', createdAt: new Date().toISOString(), ...over,
 });
 
+/** A saved setup on the fake server, already at `version` with nothing unsaved. */
+const aSetup = (over: Partial<FakeSetup> = {}): FakeSetup => {
+  const base = { id: 's1', name: 'Warm opener', voiceId: null, prompt: 'You are Alex. Be warm.', version: 1, matches: 1 as number | null, unsaved: false, updatedAt: new Date().toISOString(), ...over };
+  const made = { ...base, versions: over.versions ?? [{ number: base.version, voiceId: base.voiceId, prompt: base.prompt, createdAt: base.updatedAt }] };
+  const matches = matchOf(made);
+  return { ...made, matches, unsaved: matches === null };
+};
+const shown = ({ versions: _versions, ...setup }: FakeSetup): TestSetup => setup;
+const matchOf = (s: FakeSetup): number | null => { const same = s.versions.filter((v) => v.prompt === s.prompt && v.voiceId === s.voiceId).map((v) => v.number); return same.length ? Math.max(...same) : null; };
+/** The setup routes, with the same rules as the server's. */
+function setupsAnswer(url: string, method: string, body: Record<string, unknown> | undefined): Response {
+  const [, id, action] = url.match(/^\/api\/test-setups(?:\/([^/]+))?(?:\/(versions|restore))?$/) ?? [];
+  if (!id && method === 'GET') return jsonResponse(200, { setups: server.setups.map(shown) });
+  if (!id && method === 'POST') {
+    const made = aSetup({ id: `s${server.setups.length + 1}`, ...(body as Partial<FakeSetup>) });
+    server.setups = [made, ...server.setups];
+    return jsonResponse(201, { setup: shown(made) });
+  }
+  const found = server.setups.find((s) => s.id === id);
+  if (!found) return jsonResponse(404, { error: 'That setup was not found.', code: 'NOT_FOUND' });
+  if (!action && method === 'DELETE') { server.setups = server.setups.filter((s) => s !== found); return new Response(null, { status: 204 }); }
+  if (action === 'versions' && method === 'GET') return jsonResponse(200, { versions: [...found.versions].sort((a, b) => b.number - a.number) });
+  if (!action && method === 'PATCH') Object.assign(found, body);
+  if (action === 'versions' && method === 'POST' && matchOf(found) !== found.version) {
+    found.version += 1;
+    found.versions.push({ number: found.version, voiceId: found.voiceId, prompt: found.prompt, createdAt: new Date().toISOString() });
+  }
+  if (action === 'restore') {
+    const version = found.versions.find((v) => v.number === (body as { number: number }).number)!;
+    Object.assign(found, { voiceId: version.voiceId, prompt: version.prompt });
+  }
+  found.matches = matchOf(found);
+  found.unsaved = found.matches === null;
+  return jsonResponse(200, { setup: shown(found) });
+}
+
 beforeEach(() => {
   live.joined = [];
   live.hooks = null;
   live.end.mockClear(); live.mute.mockClear(); live.unmute.mockClear();
-  server = { setup: { ready: true, problem: null, livePrompt: 'You are Alex.' }, picks: ['siren'], calls: [], failCreate: false, live: { lines: [], ended: false } };
+  server = { setup: { ready: true, problem: null, livePrompt: 'You are Alex.' }, picks: ['siren'], calls: [], setups: [], failCreate: false, live: { lines: [], ended: false } };
   sent = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).replace(/^https?:\/\/[^/]+/, '');
@@ -38,13 +75,21 @@ beforeEach(() => {
     const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
     sent.push({ url, method, body });
     if (url === '/api/test-calls/setup') return jsonResponse(200, server.setup);
+    if (url.startsWith('/api/test-setups')) {
+      if (server.down && method !== 'GET') return jsonResponse(503, { error: 'down', code: 'UNAVAILABLE' });
+      if (server.slowSetups && method === 'GET' && url === '/api/test-setups') await new Promise<void>((r) => { server.release = r; });
+      return setupsAnswer(url, method, body as Record<string, unknown> | undefined);
+    }
     if (url === '/api/voice-picks' && method === 'PUT') { server.picks = (body as { picks: string[] }).picks; return jsonResponse(200, { picks: server.picks }); }
     if (url === '/api/voice-picks') return jsonResponse(200, { picks: server.picks });
     if (url === '/api/test-calls' && method === 'GET') return jsonResponse(200, { calls: server.calls.filter((c) => c.mine) });
     if (url === '/api/test-calls?scope=everyone') return jsonResponse(200, { calls: server.calls });
     if (url === '/api/test-calls' && method === 'POST') {
       if (server.failCreate) return jsonResponse(503, { error: 'Test calls are not set up yet: the Retell key has not been added.', code: 'NOT_SET_UP' });
-      const made = aCall({ id: `new${server.calls.filter((c) => c.id.startsWith('new')).length + 1}`, status: 'created', durationMs: null, transcript: null, recordingUrl: null, endReason: null, ...(body as object) });
+      const { setupId, ...rest } = body as { setupId?: string; voiceId: string | null; prompt: string };
+      const ran = server.setups.find((s) => s.id === setupId);
+      const setup = ran ? { id: ran.id, name: ran.name, version: matchOf(ran) } : null;
+      const made = aCall({ id: `new${server.calls.filter((c) => c.id.startsWith('new')).length + 1}`, status: 'created', durationMs: null, transcript: null, recordingUrl: null, endReason: null, setup, ...rest });
       server.calls = [made, ...server.calls];
       return jsonResponse(201, { call: made });
     }
@@ -53,7 +98,7 @@ beforeEach(() => {
     const found = server.calls.find((c) => c.id === id);
     if (!found) return jsonResponse(404, { error: 'nf', code: 'NOT_FOUND' });
     if (method === 'PATCH') {
-      server.calls = server.calls.map((c) => (c.id === id ? { ...c, notes: (body as { notes: string }).notes } : c));
+      server.calls = server.calls.map((c) => (c.id === id ? { ...c, ...(body as object) } : c));
       return jsonResponse(200, { call: server.calls.find((c) => c.id === id) });
     }
     return jsonResponse(200, { call: found });
@@ -259,10 +304,11 @@ describe('TestCallsPage', () => {
   });
 });
 
-describe('TestCallsPage: locked while in beta', () => {
+describe('TestCallsPage: locked for now', () => {
   it('ships locked: the notice shows, nothing can be used, and nothing is asked of the server', async () => {
     renderWithProviders(<TestCallsPage />);
-    expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
+    expect(screen.getByText('Test calls is not open for your account yet.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/beta|coming out tonight/i);
     expect(voiceButton()).toBeDisabled();
     expect(screen.getByLabelText('Prompt')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Run test' })).toBeDisabled();
@@ -273,9 +319,9 @@ describe('TestCallsPage: locked while in beta', () => {
     expect(sent).toEqual([]);
   });
 
-  it('is open to an admin while everyone else is locked, with the notice still showing', async () => {
+  it('is open to an admin while everyone else is locked, with no notice for the admin', async () => {
     renderWithProviders(<TestCallsPage />, { isAdmin: true });
-    expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/beta|coming out tonight|not open for your account/i);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
     expect(voiceButton()).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled();
@@ -301,7 +347,7 @@ describe('TestCallsPage: saved calls', () => {
     const user = userEvent.setup();
     renderWithProviders(<TestCallsPage open />);
     const row = await firstRow();
-    expect(within(row).getAllByRole('cell').slice(1, 5).map((c) => c.textContent)).toEqual(['Live voice', 'Finished', '1:05', 'You ended the call']);
+    expect(within(row).getAllByRole('cell').slice(1, 7).map((c) => c.textContent)).toEqual(['–', 'Live voice', '–', 'Finished', '1:05', 'You ended the call']);
     await user.click(within(row).getByRole('button', { name: /^Open the call from / }));
     const panel = await screen.findByRole('dialog', { name: /^Test call · / });
     expect(within(panel).getByLabelText('Call recording')).toHaveAttribute('src', 'https://rec/c1.wav');
@@ -326,7 +372,7 @@ describe('TestCallsPage: saved calls', () => {
     renderWithProviders(<TestCallsPage open />, { isAdmin: true });
     await user.click(await screen.findByRole('button', { name: 'Everyone’s' }));
     const row = await firstRow();
-    expect(within(row).getAllByRole('cell').slice(1, 4).map((c) => c.textContent)).toEqual(['Scott', 'Siren (Natural, Realistic and Conversational)', 'Finished']);
+    expect(within(row).getAllByRole('cell').slice(1, 6).map((c) => c.textContent)).toEqual(['Scott', '–', 'Siren (Natural, Realistic and Conversational)', '–', 'Finished']);
     await user.click(within(row).getByRole('button', { name: /by Scott$/ }));
     const panel = await screen.findByRole('dialog', { name: /^Test call · / });
     expect(within(panel).getByText('Sounded great.')).toBeInTheDocument();
@@ -344,4 +390,196 @@ describe('TestCallsPage: saved calls', () => {
     server.calls = [aCall()];
     await waitFor(() => expect(within(panel).getByLabelText('Call recording')).toBeInTheDocument(), { timeout: 8_000 });
   }, 12_000);
+});
+
+describe('TestCallsPage: saved setups and versions', () => {
+  const setupButton = () => screen.getByRole('button', { name: /^Setup: / });
+  const sentTo = (url: string, method: string) => sent.filter((s) => s.url === url && s.method === method);
+
+  it('with no setup, says the prompt is not kept, and explains why an empty prompt cannot run', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    expect(setupButton()).toHaveAccessibleName('Setup: The live agent’s prompt. Change setup');
+    expect(screen.getByText('Not saved: used for your next call only')).toBeInTheDocument();
+    await user.clear(promptBox());
+    expect(screen.getByText('Write a prompt to run a test: a call cannot start on an empty one.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save as a setup' })).toBeDisabled();
+  });
+
+  it('saves what is in the editor as a named setup, version 1, and opens it again after a reload', async () => {
+    const user = userEvent.setup();
+    const view = renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.type(promptBox(), ' Be warm.');
+    await user.click(screen.getByRole('button', { name: 'Save as a setup' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save as a setup' });
+    await user.type(within(dialog).getByLabelText('Name'), 'Warm opener');
+    await user.click(within(dialog).getByRole('button', { name: 'Save setup' }));
+    await waitFor(() => expect(setupButton()).toHaveAccessibleName('Setup: Warm opener. Change setup'));
+    expect(sentTo('/api/test-setups', 'POST')[0]!.body).toEqual({ name: 'Warm opener', voiceId: null, prompt: 'You are Alex. Be warm.' });
+    expect(screen.getByText('Version 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save version' })).toBeDisabled();
+    view.unmount();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex. Be warm.'));
+    expect(setupButton()).toHaveAccessibleName('Setup: Warm opener. Change setup');
+  });
+
+  it('keeps what is typed in a setup, shows it as unsaved, and Save version makes the next version', async () => {
+    server.setups = [aSetup()];
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex. Be warm.'));
+    await user.type(promptBox(), ' Slow down.');
+    expect(screen.getByText('Version 1 · unsaved changes')).toBeInTheDocument();
+    // The typing reaches the server on its own, a moment later.
+    await waitFor(() => expect(server.setups[0]!.prompt).toBe('You are Alex. Be warm. Slow down.'), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Save version' }));
+    await waitFor(() => expect(screen.getByText('Version 2')).toBeInTheDocument());
+    expect(server.setups[0]!.versions.map((v) => v.prompt)).toEqual(['You are Alex. Be warm.', 'You are Alex. Be warm. Slow down.']);
+  });
+
+  it('goes back to an older version from the versions panel', async () => {
+    const v1 = { number: 1, voiceId: 'siren', prompt: 'First draft.', createdAt: new Date().toISOString() };
+    const v2 = { number: 2, voiceId: null, prompt: 'Second draft.', createdAt: new Date().toISOString() };
+    server.setups = [aSetup({ version: 2, prompt: 'Second draft.', versions: [v1, v2] })];
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('Second draft.'));
+    await user.click(screen.getByRole('button', { name: 'Versions' }));
+    const panel = await screen.findByRole('dialog', { name: 'Warm opener' });
+    expect(await within(panel).findByText('In the editor now')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Use version 1' }));
+    await waitFor(() => expect(promptBox().value).toBe('First draft.'));
+    expect(voiceButton()).toHaveAccessibleName(/Siren/);
+    // Back on version 1, word for word: not "unsaved", and a call now would be recorded as version 1.
+    expect(screen.getByText('Version 1 of 2')).toBeInTheDocument();
+    expect(server.setups[0]!.versions).toHaveLength(2);
+  });
+
+  it('a call made in a setup sends anything typed first, and is listed with its setup and version', async () => {
+    server.setups = [aSetup()];
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex. Be warm.'));
+    await user.click(screen.getByRole('button', { name: 'Run test' }));
+    await waitFor(() => expect(live.joined).toHaveLength(1));
+    expect(sentTo('/api/test-calls', 'POST')[0]!.body).toEqual({ voiceId: null, prompt: 'You are Alex. Be warm.', setupId: 's1' });
+    const table = await screen.findByRole('table', { name: 'Test calls' });
+    expect(within(table).getByText('Warm opener · v1')).toBeInTheDocument();
+  });
+
+  it('switching back to the live prompt leaves the setup as it was', async () => {
+    server.setups = [aSetup()];
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex. Be warm.'));
+    await user.click(setupButton());
+    await user.click(await screen.findByRole('menuitem', { name: /The live agent’s prompt/ }));
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.type(promptBox(), ' Extra.');
+    await new Promise((r) => setTimeout(r, 900));
+    expect(sentTo('/api/test-setups/s1', 'PATCH')).toEqual([]);
+    expect(server.setups[0]!.prompt).toBe('You are Alex. Be warm.');
+  });
+
+  it('renames and deletes a setup from the versions panel', async () => {
+    server.setups = [aSetup()];
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex. Be warm.'));
+    await user.click(screen.getByRole('button', { name: 'Versions' }));
+    let panel = await screen.findByRole('dialog', { name: 'Warm opener' });
+    await user.clear(within(panel).getByLabelText('Name'));
+    await user.type(within(panel).getByLabelText('Name'), 'Friendly');
+    await user.click(within(panel).getByRole('button', { name: 'Rename' }));
+    panel = await screen.findByRole('dialog', { name: 'Friendly' });
+    await user.click(within(panel).getByRole('button', { name: 'Delete setup' }));
+    await user.click(within(panel).getByRole('button', { name: 'Yes, delete it' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(server.setups).toEqual([]);
+    expect(setupButton()).toHaveAccessibleName('Setup: The live agent’s prompt. Change setup');
+    expect(promptBox().value).toBe('You are Alex.');
+  });
+});
+
+describe('TestCallsPage: when a save does not reach the server', () => {
+  it('says so, will not save a version on top of it, and sends the typing once the server is back', async () => {
+    server.setups = [aSetup()];
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex. Be warm.'));
+    server.down = true;
+    await user.type(promptBox(), ' More.');
+    expect(await screen.findByText(/Your last changes did not save/, undefined, { timeout: 3000 })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save version' }));
+    expect(await screen.findByText(/have not reached the server, so this was not done/)).toBeInTheDocument();
+    expect(server.setups[0]!.versions).toHaveLength(1);
+    server.down = false;
+    await user.click(screen.getByRole('button', { name: 'Save version' }));
+    await waitFor(() => expect(screen.getByText('Version 2')).toBeInTheDocument());
+    expect(server.setups[0]!.versions[1]!.prompt).toBe('You are Alex. Be warm. More.');
+    expect(screen.queryByText(/Your last changes did not save/)).toBeNull();
+  });
+
+  it('does not load the last setup over something the person already typed', async () => {
+    server.setups = [aSetup()];
+    server.slowSetups = true;
+    localStorage.setItem('lead-specialist.test-calls.setup', 's1');
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.type(promptBox(), ' Mine.');
+    server.release?.();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Setup: / })).toBeEnabled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(promptBox().value).toBe('You are Alex. Mine.');
+  });
+});
+
+describe('TestCallsPage: rating calls', () => {
+  it('one press rates a call, pressing it again clears it, and the list filters by rating and setup', async () => {
+    server.calls = [
+      aCall({ id: 'c1', setup: { id: 's1', name: 'Warm opener', version: 2 } }),
+      aCall({ id: 'c2', rating: 'bad', createdAt: new Date(Date.now() - 60_000).toISOString() }),
+    ];
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    const table = await screen.findByRole('table', { name: 'Test calls' });
+    const rows = () => within(table).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(2);
+    await user.click(within(rows()[0]!).getByRole('button', { name: /^Open the call from / }));
+    const panel = await screen.findByRole('dialog', { name: /^Test call · / });
+    const good = within(panel).getByRole('button', { name: 'Good call' });
+    await user.click(good);
+    await waitFor(() => expect(server.calls[0]!.rating).toBe('good'));
+    await waitFor(() => expect(good).toHaveAttribute('aria-pressed', 'true'));
+    await user.click(good);
+    await waitFor(() => expect(server.calls[0]!.rating).toBeNull());
+    await user.click(within(panel).getByRole('button', { name: 'Meh' }));
+    await waitFor(() => expect(server.calls[0]!.rating).toBe('meh'));
+    await user.click(within(panel).getByRole('button', { name: 'Close call' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const filters = screen.getByRole('group', { name: 'Show calls rated' });
+    await user.click(within(filters).getByRole('button', { name: 'Only bad calls' }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.getByText('Showing 1 of 2')).toBeInTheDocument();
+    await user.click(within(filters).getByRole('button', { name: 'Only good calls' }));
+    expect(await screen.findByText('No calls match these filters.')).toBeInTheDocument();
+    await user.click(within(filters).getByRole('button', { name: 'All' }));
+    await user.selectOptions(screen.getByLabelText('Setup'), 'Warm opener');
+    // The table was taken away while nothing matched, so it is found afresh.
+    const again = await screen.findByRole('table', { name: 'Test calls' });
+    await waitFor(() => expect(within(again).getAllByRole('row').slice(1)).toHaveLength(1));
+    expect(within(again).getByText('Warm opener · v2')).toBeInTheDocument();
+  });
 });

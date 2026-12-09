@@ -11,11 +11,14 @@ import { RetellError } from '../retell/client.js';
 import type { LiveTranscripts } from '../retell/live-transcript.js';
 import { isSettled, TestCallProblem, type TestCallService } from '../test-calls/service.js';
 import type { TestCallRow, TestCallStore } from '../test-calls/store.js';
+import type { TestSetupStore } from '../test-setups/store.js';
 import { requireAdmin, requireContext, type RequestContext } from '../tenancy/scope.js';
 
 export interface TestCallRouteDeps {
   db: Db;
   store: TestCallStore;
+  /** Saved setups, to record which one (and which version) a call ran on. */
+  setups: TestSetupStore;
   /** null = Retell is not configured (no key or agent id). */
   service: TestCallService | null;
   /** Listens to running calls for what is being said. null = not available (no key). */
@@ -31,14 +34,15 @@ export const NOT_SET_UP = 'Test calls are not set up yet: the Retell key has not
 const RETELL_DOWN = 'Retell did not go through with that. Try again shortly.';
 
 function toDto(row: TestCallRow, ctx: RequestContext): BrowserCall {
-  const { orgId: _orgId, retellCallId: _retellCallId, endedAt: _endedAt, createdAt, ...rest } = row;
-  return { ...rest, pending: !isSettled(row, new Date()), mine: row.userId === ctx.session.userId, createdAt: createdAt.toISOString() };
+  const { orgId: _orgId, retellCallId: _retellCallId, endedAt: _endedAt, setupId, setupName, setupVersion, createdAt, ...rest } = row;
+  const setup = setupId && setupName !== null ? { id: setupId, name: setupName, version: setupVersion } : null;
+  return { ...rest, setup, pending: !isSettled(row, new Date()), mine: row.userId === ctx.session.userId, createdAt: createdAt.toISOString() };
 }
 
 const isAdmin = (ctx: RequestContext): boolean => Boolean(ctx.session.isAdmin || ctx.session.isSuperAdmin);
 
 export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCallRouteDeps): Promise<void> {
-  const { db, store, service, live } = deps;
+  const { db, store, setups, service, live } = deps;
 
   /** A Retell failure in words the person can use; the detail goes to the log only. */
   function retellFailure(reply: FastifyReply, err: unknown): FastifyReply {
@@ -91,7 +95,15 @@ export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCal
     if ((await store.countSince(ctx.session.userId, new Date(Date.now() - 24 * 60 * 60_000))) >= TEST_CALLS_PER_DAY) {
       return sendError(reply, 429, 'DAILY_LIMIT', `You have reached today's limit of ${TEST_CALLS_PER_DAY} test calls. Try again tomorrow.`);
     }
-    const id = await store.create({ orgId: ctx.orgId, userId: ctx.session.userId, voiceId: body.data.voiceId, prompt: body.data.prompt });
+    const { voiceId, prompt, setupId } = body.data;
+    let setupVersion: number | null = null;
+    if (setupId) {
+      const setup = await setups.byId({ orgId: ctx.orgId, userId: ctx.session.userId }, setupId);
+      if (!setup) return sendError(reply, 404, 'NOT_FOUND', 'That setup was not found.');
+      // A call on exactly what a saved version holds carries that version's number; anything else ran on unsaved changes.
+      if (setup.prompt.trim() === prompt && setup.voiceId === voiceId) setupVersion = setup.matches;
+    }
+    const id = await store.create({ orgId: ctx.orgId, userId: ctx.session.userId, voiceId, prompt, setupId: setupId ?? null, setupVersion });
     const row = await store.byId(ctx.orgId, id);
     return reply.code(201).send({ call: toDto(row!, ctx) } satisfies BrowserCallResponse);
   });
@@ -157,8 +169,8 @@ export async function registerTestCallRoutes(app: FastifyInstance, deps: TestCal
     const ctx = await requireContext(db, req, reply);
     if (!ctx) return;
     const body = BrowserCallNotesRequest.safeParse(req.body);
-    if (!body.success) return sendError(reply, 400, 'VALIDATION', 'Notes can be up to 5,000 characters.', body.error.flatten());
-    if (!UUID.test(req.params.id) || !(await store.setNotes(ctx.orgId, req.params.id, ctx.session.userId, body.data.notes))) {
+    if (!body.success) return sendError(reply, 400, 'VALIDATION', 'That could not be saved: notes can be up to 5,000 characters, and a call is rated good, meh or bad.', body.error.flatten());
+    if (!UUID.test(req.params.id) || !(await store.annotate(ctx.orgId, req.params.id, ctx.session.userId, body.data))) {
       return sendError(reply, 404, 'NOT_FOUND', 'That test call was not found.');
     }
     const row = await store.byId(ctx.orgId, req.params.id);

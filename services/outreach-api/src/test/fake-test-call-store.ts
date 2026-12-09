@@ -9,11 +9,14 @@ export class FakeTestCallStore implements TestCallStore {
   clock = new Date('2026-12-08T12:00:00Z');
   private next = 1;
 
-  async create(input: { orgId: string; userId: string; voiceId: string | null; prompt: string }) {
+  /** Setup id → its name, as the real store reads it from the setups table. */
+  setupNames = new Map<string, string>();
+
+  async create({ setupId = null, setupVersion = null, ...input }: { orgId: string; userId: string; voiceId: string | null; prompt: string; setupId?: string | null; setupVersion?: number | null }) {
     const id = `00000000-0000-4000-8000-${String(this.next++).padStart(12, '0')}`;
     this.rows = [...this.rows, {
       id, ...input, by: this.people.get(input.userId) ?? input.userId, retellCallId: null, status: 'created', durationMs: null, transcript: null,
-      recordingUrl: null, endReason: null, notes: '', createdAt: new Date(this.clock.getTime() + this.next), endedAt: null,
+      recordingUrl: null, endReason: null, notes: '', rating: null, setupId, setupName: setupId ? this.setupNames.get(setupId) ?? null : null, setupVersion, createdAt: new Date(this.clock.getTime() + this.next), endedAt: null,
     }];
     return id;
   }
@@ -29,9 +32,9 @@ export class FakeTestCallStore implements TestCallStore {
     return true;
   }
   async update(id: string, patch: TestCallPatch) { this.rows = this.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)); }
-  async setNotes(orgId: string, id: string, userId: string, notes: string) {
+  async annotate(orgId: string, id: string, userId: string, change: { notes?: string; rating?: TestCallRow['rating'] }) {
     const hit = this.rows.some((r) => r.orgId === orgId && r.id === id && r.userId === userId);
-    if (hit) this.rows = this.rows.map((r) => (r.id === id ? { ...r, notes } : r));
+    if (hit) this.rows = this.rows.map((r) => (r.id === id ? { ...r, ...change } : r));
     return hit;
   }
   async savedLlm(base: string, hash: string) { return this.llms.get(`${base}:${hash}`) ?? null; }

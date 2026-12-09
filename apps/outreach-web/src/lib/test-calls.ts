@@ -1,12 +1,13 @@
-import { BrowserCallListResponse, BrowserCallLiveResponse, BrowserCallResponse, BrowserCallSetupResponse, type BrowserCall } from '@cti/contracts';
+import { BrowserCallListResponse, BrowserCallLiveResponse, BrowserCallResponse, BrowserCallSetupResponse, type BrowserCall, type BrowserCallRating } from '@cti/contracts';
 import { api, json } from './api';
 
 /**
- * The page is up but locked while it is in beta: people can open it and read the notice, and nothing on it can be used.
- * Admins are let in regardless (see the page), so the owner can try it first. Set to true to open it for everyone.
+ * The page is up but locked for now: people can open it and read the notice, and nothing on it can be used. Admins
+ * are let in regardless (see the page), so the owner can try it first. Set to true to open it for everyone.
  */
 export const TEST_CALLS_OPEN: boolean = false;
-export const BETA_NOTICE = 'Test calls is in beta, so there may be bugs. The full version is coming out tonight.';
+/** What someone who is not let in yet reads. */
+export const LOCKED_NOTICE = 'Test calls is not open for your account yet.';
 
 export const testCallKeys = {
   setup: ['test-calls', 'setup'] as const,
@@ -21,7 +22,7 @@ export async function listTestCalls(scope: 'mine' | 'everyone'): Promise<Browser
   return (await api(`/api/test-calls${scope === 'everyone' ? '?scope=everyone' : ''}`, BrowserCallListResponse)).calls;
 }
 
-export async function createTestCall(input: { voiceId: string | null; prompt: string }): Promise<BrowserCall> {
+export async function createTestCall(input: { voiceId: string | null; prompt: string; setupId?: string }): Promise<BrowserCall> {
   return (await api('/api/test-calls', BrowserCallResponse, { method: 'POST', body: json(input) })).call;
 }
 
@@ -33,8 +34,15 @@ export async function getTestCall(id: string): Promise<BrowserCall> {
 /** What has been said so far on a call that is still going (the server listens to Retell for it). */
 export const getTestCallLive = (id: string): Promise<BrowserCallLiveResponse> => api(`/api/test-calls/${id}/live`, BrowserCallLiveResponse);
 
-export async function saveTestCallNotes(id: string, notes: string): Promise<BrowserCall> {
-  return (await api(`/api/test-calls/${id}`, BrowserCallResponse, { method: 'PATCH', body: json({ notes }) })).call;
+/** Saves the caller's notes, their verdict on the call (null clears it), or both. */
+export async function annotateTestCall(id: string, change: { notes?: string; rating?: BrowserCallRating | null }): Promise<BrowserCall> {
+  return (await api(`/api/test-calls/${id}`, BrowserCallResponse, { method: 'PATCH', body: json(change) })).call;
+}
+
+/** The setup and version a call ran on, in a few words; empty when it ran on no saved setup. */
+export function setupWords(call: Pick<BrowserCall, 'setup'>): string {
+  if (!call.setup) return '';
+  return `${call.setup.name} · ${call.setup.version === null ? 'unsaved changes' : `v${call.setup.version}`}`;
 }
 
 export function durationWords(ms: number | null): string {

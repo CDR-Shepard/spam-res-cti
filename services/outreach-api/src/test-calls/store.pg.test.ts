@@ -51,9 +51,9 @@ describe.skipIf(!pgLane)('test calls (real Postgres)', () => {
 
   it('only the caller writes the notes, and only inside their tenant', async () => {
     const id = await store.create({ orgId, userId: ids['scott@gg.co']!, voiceId: null, prompt: 'P' });
-    expect(await store.setNotes(orgId, id, ids['erick@gg.co']!, 'no')).toBe(false);
-    expect(await store.setNotes(otherOrgId, id, ids['scott@gg.co']!, 'no')).toBe(false);
-    expect(await store.setNotes(orgId, id, ids['scott@gg.co']!, 'Too fast.')).toBe(true);
+    expect(await store.annotate(orgId, id, ids['erick@gg.co']!, { notes: 'no' })).toBe(false);
+    expect(await store.annotate(otherOrgId, id, ids['scott@gg.co']!, { notes: 'no' })).toBe(false);
+    expect(await store.annotate(orgId, id, ids['scott@gg.co']!, { notes: 'Too fast.', rating: 'meh' })).toBe(true);
     expect((await store.byId(orgId, id))!.notes).toBe('Too fast.');
   });
 

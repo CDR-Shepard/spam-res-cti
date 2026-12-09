@@ -62,3 +62,12 @@ The owner asked for every page to follow the structure of Retell's dashboard, an
   Dashboard onto the same parts.
 - Considered: one big change for all pages (more that can break in a single push), and restyling Test calls
   alone (leaves the app in two styles).
+
+## 2026-12-09: saved setups, versions and ratings
+
+- A **setup** is a prompt and a voice kept under a name, private to its owner (`outreach_test_setups`, migration 0066). The setup row is the working copy: the page sends what is typed about 0.7 s after the typing stops (`PATCH /api/test-setups/:id`), and again when the tab is closed.
+- **Save version** keeps a numbered copy (`outreach_test_setup_versions`). **Use this version** copies an old one back into the working copy; nothing is ever removed from the history. `matches` on a setup is the saved version the working copy equals word for word (null = unsaved changes).
+- A test call records `setup_id` and `setup_version` (null = it ran on unsaved changes). With no setup chosen the page works as before: the box holds the live agent's prompt and nothing typed is kept.
+- A call can be rated good, meh or bad by its caller (`outreach_test_calls.rating`), and the list filters by rating and by setup over the calls already listed.
+- A save that fails is kept and sent with the next one; "Save version" and "Use this version" refuse to run while typing has not reached the server, so a version never holds text other than what the editor shows.
+- Not done: sharing a setup with someone else, comparing two versions side by side, filtering beyond the 50 most recent calls.
