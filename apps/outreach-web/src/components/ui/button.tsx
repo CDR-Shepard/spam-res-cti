@@ -2,6 +2,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
+import { Wisp, WISP_HOST } from "@/components/wisp"
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out outline-none select-none active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -18,7 +19,8 @@ const buttonVariants = cva(
         ghost:
           "text-foreground hover:bg-foreground/[0.05] dark:hover:bg-accent/60",
         link: "text-primary underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground",
-        brand: "bg-brand text-brand-foreground hover:bg-[#d9e71a]",
+        // The one button on a page that carries the wisp (the moving accent). Not for use with asChild.
+        brand: `${WISP_HOST} font-semibold hover:brightness-110`,
       },
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3.5",
@@ -43,6 +45,7 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
@@ -57,7 +60,10 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {/* A slotted child (asChild) must stay the only child: it keeps the still gradient. */}
+      {variant === "brand" && !asChild ? <><Wisp seed={5.3} />{children}</> : children}
+    </Comp>
   )
 }
 

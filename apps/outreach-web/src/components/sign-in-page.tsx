@@ -1,5 +1,5 @@
+import { MoneyKey } from '@/components/app-nav';
 import { useQuery } from '@tanstack/react-query';
-import { Headset } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PasswordSignInForm } from '@/components/password-sign-in-form';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,12 +42,10 @@ export function SignInPage({ error, returnTo }: { error?: string; returnTo?: str
   const nothingConfigured = providers.isSuccess && !salesforce && !workos && !password;
   return (
     <main className="relative grid min-h-screen place-items-center overflow-hidden bg-background px-4 py-10">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(60%_100%_at_50%_0%,rgb(228_242_34/0.22),transparent_70%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(60%_100%_at_50%_0%,rgb(192_38_211/0.14),transparent_70%)]" />
       <div className="relative w-full max-w-[380px] space-y-6">
         <div aria-hidden className="flex justify-center">
-          <span className="grid size-10 place-items-center rounded-[11px] bg-brand shadow-[inset_0_0_0_1px_rgb(15_15_14/0.08)]">
-            <Headset className="size-6 text-brand-foreground" strokeWidth={2.2} />
-          </span>
+          <MoneyKey className="size-11" />
         </div>
         <Card className="shadow-[0_1px_2px_rgb(15_15_14/0.04),0_12px_32px_-12px_rgb(15_15_14/0.12)]">
           <CardHeader className="border-b-0 pt-7 pb-1 text-center">

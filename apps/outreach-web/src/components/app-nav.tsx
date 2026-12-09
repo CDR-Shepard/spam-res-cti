@@ -10,6 +10,7 @@ import { hasFullAccess, HOME_PATH } from '@/lib/access';
 import { useAuth } from '@/lib/auth';
 import { useSalesforceDown } from '@/lib/salesforce-status';
 import { cn } from '@/lib/utils';
+import { Wisp, WISP_HOST } from '@/components/wisp';
 
 type NavPath = '/campaigns' | '/review' | '/team' | '/voices' | '/test-calls' | '/test-record' | '/settings/agent-prompt' | '/settings/connections';
 interface NavItem { to: NavPath; label: string; icon: LucideIcon; ownerOnly?: boolean; salesforce?: boolean }
@@ -49,7 +50,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 ];
 
 const ITEM_CLASS = cn(
-  'group flex h-8 items-center gap-2 rounded-md px-2 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 ease-out',
+  'group relative flex h-8 items-center gap-2 rounded-md px-2 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 ease-out',
   'hover:bg-foreground/[0.05] hover:text-foreground',
   'data-[status=active]:bg-sidebar-accent data-[status=active]:text-foreground',
 );
@@ -69,6 +70,7 @@ export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
           <p aria-hidden className="px-2 pb-1 text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase">{heading}</p>
           {items.map(({ to, label, icon: Icon, salesforce }) => (
             <Link key={to} to={to} className={ITEM_CLASS} onClick={onNavigate}>
+              <span aria-hidden className={cn(WISP_HOST, 'absolute top-1.5 bottom-1.5 -left-3 hidden w-[3px] rounded-r-sm group-data-[status=active]:block')}><Wisp seed={2.2} zoom={0.3} /></span>
               <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.9} />
               {label}
               {salesforce && salesforceDown && (
@@ -85,16 +87,20 @@ export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /**
- * The mark: a keyboard key with a dollar sign on it. The lime cap sits on a darker base, so it reads as a key that
- * can be pressed.
+ * The mark: a keyboard key with a dollar sign on it. The cap carries the wisp and sits on a darker base, so it reads
+ * as a key that can be pressed.
  */
 export function MoneyKey({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={className} data-mark="money-key">
-      <rect x="1.5" y="3.5" width="21" height="19" rx="5" fill="var(--foreground)" />
-      <rect x="1.5" y="1.5" width="21" height="17.5" rx="5" fill="var(--brand)" stroke="var(--foreground)" strokeWidth="1.5" />
-      <path d="M12 5.2v10.1M14.9 7.6c-.5-.9-1.6-1.4-2.9-1.4-1.700 0-3 .8-3 2.100 0 1.300 1.100 1.800 3 2.100 1.900.3 3 .9 3 2.200 0 1.300-1.300 2.100-3 2.100-1.400 0-2.500-.5-3-1.500" fill="none" stroke="var(--brand-foreground)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span aria-hidden data-mark="money-key" className={cn('relative inline-block', className)}>
+      <span className="absolute inset-x-0 top-[14%] bottom-0 rounded-[26%] bg-[#2a1245]" />
+      <span className={cn(WISP_HOST, 'absolute inset-x-0 top-0 bottom-[14%] grid place-items-center rounded-[26%]')}>
+        <Wisp seed={0.4} zoom={0.35} />
+        <svg viewBox="6 4 12 12.5" className="size-[70%]">
+          <path d="M12 5.2v10.1M14.9 7.6c-.5-.9-1.6-1.4-2.9-1.4-1.700 0-3 .8-3 2.100 0 1.300 1.100 1.800 3 2.100 1.900.3 3 .9 3 2.200 0 1.300-1.300 2.100-3 2.100-1.400 0-2.500-.5-3-1.500" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    </span>
   );
 }
 
@@ -102,7 +108,7 @@ export function MoneyKey({ className }: { className?: string }) {
 export function Wordmark({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Link to={HOME_PATH} onClick={onNavigate} className="inline-flex items-center gap-2 rounded-md font-display text-[17px] font-bold tracking-[-0.03em] text-foreground">
-      <MoneyKey className="size-6 shrink-0" />
+      <MoneyKey className="size-[26px] shrink-0" />
       Lead Specialist
     </Link>
   );
@@ -120,7 +126,7 @@ export function WorkspaceBlock() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={`Workspace: ${name}. Open workspace menu`} className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-card px-2.5 py-2 text-left transition-colors hover:border-foreground/25">
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-brand text-[13px] font-semibold text-brand-foreground uppercase">{name.slice(0, 1) || '·'}</span>
+          <span aria-hidden className={cn(WISP_HOST, 'grid size-8 shrink-0 place-items-center rounded-md text-[13px] font-semibold uppercase')}><Wisp seed={3.1} zoom={0.35} />{name.slice(0, 1) || '·'}</span>
           <span className="min-w-0 flex-1">
             <span className="block text-[11px] leading-4 text-muted-foreground">Workspace</span>
             <span className="block truncate text-[13px] leading-5 font-semibold">{name}</span>

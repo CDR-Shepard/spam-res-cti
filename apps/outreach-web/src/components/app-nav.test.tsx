@@ -12,7 +12,7 @@ describe('Wordmark', () => {
     renderWithRouter(<Wordmark />);
     const link = await screen.findByRole('link', { name: 'Lead Specialist' });
     expect(link).toHaveAttribute('href', '/test-calls');
-    expect(link.querySelector('svg[data-mark="money-key"]')).toBeInTheDocument();
+    expect(link.querySelector('[data-mark="money-key"]')).toBeInTheDocument();
     expect(link).not.toHaveTextContent(/outreach/i);
   });
 });

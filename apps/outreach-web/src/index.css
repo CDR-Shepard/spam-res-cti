@@ -57,7 +57,7 @@
 
 /*
  * Light is the primary theme: a cool light-grey canvas that the sidebar shares, one white page panel with hairline
- * borders, near-black ink, and one electric lime accent (--brand) that only ever carries ink text, never sits as
+ * borders, near-black ink, and one accent, the wisp (lib/wisp-engine.ts; --brand is its still colour), that only ever carries white text, never sits as
  * text on white. Contrast: ink on white ~17:1, muted text on white ~7.7:1, success/warning text on their soft
  * tints >= 4.8:1.
  */
@@ -81,8 +81,8 @@
     --border: #e4e4e7;
     --input: #d4d4d8;
     --ring: #18181b;
-    --brand: #e4f222;
-    --brand-foreground: #18181b;
+    --brand: #a21caf;
+    --brand-foreground: #ffffff;
     --success: #0b7a43;
     --success-soft: #eaf6ee;
     --warning: #8f5300;
@@ -122,8 +122,8 @@
     --border: rgb(255 255 255 / 9%);
     --input: rgb(255 255 255 / 15%);
     --ring: #f4f4f1;
-    --brand: #e4f222;
-    --brand-foreground: #0f0f0e;
+    --brand: #c026d3;
+    --brand-foreground: #ffffff;
     --success: #5fd394;
     --success-soft: rgb(95 211 148 / 12%);
     --warning: #f2b75b;
@@ -237,4 +237,26 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * An element that carries the wisp (components/wisp.tsx). The gradient is what shows until the moving picture is
+ * drawn over it, and for good where the browser has no WebGL.
+ */
+.wisp-host {
+  background: linear-gradient(120deg, #6d28d9 0%, #c026d3 45%, #f43f5e 75%, #fb923c 100%);
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(40 10 60 / 0.5);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+/* The gloss and the darker rim that make the orb read as a ball. */
+.voice-orb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 34%),
+    radial-gradient(circle at 50% 50%, transparent 58%, rgb(60 10 90 / 0.35) 100%);
 }

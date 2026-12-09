@@ -54,11 +54,11 @@ describe('SignInPage', () => {
     renderWithProviders(<SignInPage error={error} />);
     expect(screen.getByRole('alert')).toHaveTextContent(message);
   });
-  it('names the app Lead Specialist, with a headset mark, and never says Outreach', () => {
+  it('names the app Lead Specialist, with the money-key mark, and never says Outreach', () => {
     stubApi({ [PROVIDERS]: { salesforce: true, workos: false } });
     const { container } = renderWithProviders(<SignInPage />);
     expect(screen.getByText('Lead Specialist')).toBeInTheDocument();
-    expect(container.querySelector('svg.lucide-headset')).toBeInTheDocument();
+    expect(container.querySelector('[data-mark="money-key"]')).toBeInTheDocument();
     expect(container).not.toHaveTextContent(/outreach/i);
   });
   it.each([['no_tenant'], ['org_not_allowed']])('the %s message does not say Outreach', (error) => {
