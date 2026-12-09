@@ -304,9 +304,9 @@ describe('TestCallsPage', () => {
   });
 });
 
-describe('TestCallsPage: locked for now', () => {
-  it('ships locked: the notice shows, nothing can be used, and nothing is asked of the server', async () => {
-    renderWithProviders(<TestCallsPage />);
+describe('TestCallsPage: who can use it', () => {
+  it('when locked: the notice shows, nothing can be used, and nothing is asked of the server', async () => {
+    renderWithProviders(<TestCallsPage open={false} />);
     expect(screen.getByText('Test calls is not open for your account yet.')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/beta|coming out tonight/i);
     expect(voiceButton()).toBeDisabled();
@@ -319,17 +319,22 @@ describe('TestCallsPage: locked for now', () => {
     expect(sent).toEqual([]);
   });
 
-  it('is open to an admin while everyone else is locked, with no notice for the admin', async () => {
-    renderWithProviders(<TestCallsPage />, { isAdmin: true });
+  it('is open to everyone who is signed in, admin or not, with no notice', async () => {
+    const member = renderWithProviders(<TestCallsPage />);
     expect(document.body).not.toHaveTextContent(/beta|coming out tonight|not open for your account/i);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
     expect(voiceButton()).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled();
+    // Only an admin gets to see everyone's calls.
+    expect(screen.queryByRole('button', { name: 'Everyone’s' })).toBeNull();
+    member.unmount();
+    renderWithProviders(<TestCallsPage />, { isAdmin: true });
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
     expect(screen.getByRole('button', { name: 'Everyone’s' })).toBeInTheDocument();
   });
 
   it('says nothing about cost, price or minutes anywhere on the page, locked or open', async () => {
-    const locked = renderWithProviders(<TestCallsPage />);
+    const locked = renderWithProviders(<TestCallsPage open={false} />);
     expect(document.body.textContent).not.toMatch(/cost|price|paid|per minute|minutes|\$/i);
     locked.unmount();
     server.calls = [aCall()];

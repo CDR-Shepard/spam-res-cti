@@ -33,7 +33,7 @@ const DRAFT_PROBLEM = 'Your last changes did not save. They are still in the box
 export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   const auth = useAuth();
   const isAdmin = Boolean(auth.user?.isAdmin || auth.user?.isSuperAdmin);
-  // For now the page is open to admins only; everyone else sees it locked, with a notice.
+  // Open to everyone signed in while TEST_CALLS_OPEN is true; when it is false, to admins only.
   const open = forcedOpen ?? (TEST_CALLS_OPEN || isAdmin);
   const qc = useQueryClient();
   const setup = useQuery({ queryKey: testCallKeys.setup, queryFn: getTestCallSetup, retry: false, staleTime: 60_000, enabled: open });

@@ -2,10 +2,10 @@ import { BrowserCallListResponse, BrowserCallLiveResponse, BrowserCallResponse, 
 import { api, json } from './api';
 
 /**
- * The page is up but locked for now: people can open it and read the notice, and nothing on it can be used. Admins
- * are let in regardless (see the page), so the owner can try it first. Set to true to open it for everyone.
+ * Open to everyone who is signed in (the owner's decision, 2026-12-09). Set to false to lock the page again: people
+ * could then open it and read the notice, nothing on it could be used, and only admins would be let in.
  */
-export const TEST_CALLS_OPEN: boolean = false;
+export const TEST_CALLS_OPEN: boolean = true;
 /** What someone who is not let in yet reads. */
 export const LOCKED_NOTICE = 'Test calls is not open for your account yet.';
 
