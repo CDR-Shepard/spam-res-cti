@@ -12,7 +12,7 @@ vi.mock('../lib/test-call-session', () => ({
   joinTestCall: (id: string, hooks: LiveCallHooks) => {
     live.joined.push(id);
     live.hooks = hooks;
-    return { end: live.end, mute: live.mute, unmute: live.unmute };
+    return { end: live.end, mute: live.mute, unmute: live.unmute, level: () => null };
   },
 }));
 

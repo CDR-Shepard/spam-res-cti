@@ -2,8 +2,34 @@ import { RetellClient } from 'retell-client-js-sdk';
 import { apiSession } from './api';
 
 export type LiveStatus = 'connecting' | 'live' | 'ended';
-export interface LiveCall { end(): Promise<void>; mute(): void; unmute(): void }
+export interface LiveCall {
+  end(): Promise<void>;
+  mute(): void;
+  unmute(): void;
+  /** How loud Alex is right now, 0 (silent) to 1, read from the call's own sound; null when it cannot be read. */
+  level(): number | null;
+}
 export interface LiveCallHooks { onStatus(status: LiveStatus): void; onError(message: string): void }
+
+/** The quietest "loudest so far" the scale assumes, so line noise before the first word does not read as speech. */
+const QUIET_PEAK = 0.02;
+/** How long the loudest sound so far takes to fade from the scale, in milliseconds. */
+const PEAK_FADE_MS = 20_000;
+
+/**
+ * Turns the library's raw loudness into 0 to 1. The raw number's range depends on how the call is carried, so it is
+ * measured against the loudest it has been lately rather than against a fixed top.
+ */
+export function loudnessScale(now: () => number = Date.now): (raw: number) => number {
+  let peak = QUIET_PEAK;
+  let at = now();
+  return (raw) => {
+    const t = now();
+    peak = Math.max(QUIET_PEAK, raw, peak * Math.exp(-(t - at) / PEAK_FADE_MS));
+    at = t;
+    return Math.min(1, Math.max(0, (raw - 0.15 * peak) / (0.85 * peak)));
+  };
+}
 
 const MIC_BLOCKED = 'The browser did not allow the microphone. Allow it for this site, then start again.';
 
@@ -41,10 +67,21 @@ export function joinTestCall(testCallId: string, hooks: LiveCallHooks): LiveCall
   // The call carries sound only. What is said comes from our server (see getTestCallLive), which holds the key.
   const session = client.createWebCall({
     agent_id: 'set-by-server',
+    // Gives the session a loudness reading of Alex's voice, which the orb follows.
+    audio: { emitRawAudioSamples: true },
     hooks: {
       onStatus: (status) => { if (status === 'connecting' || status === 'live' || status === 'ended') hooks.onStatus(status); },
       onError: (err) => hooks.onError(liveCallErrorWords(err)),
     },
   });
-  return { end: () => session.end(), mute: () => session.mute(), unmute: () => session.unmute() };
+  const scale = loudnessScale();
+  const level = () => {
+    try {
+      const raw = session.analyzerComponent?.calculateVolume();
+      return typeof raw === 'number' && Number.isFinite(raw) ? scale(raw) : null;
+    } catch {
+      return null; // the reading is decoration: a call never fails over it
+    }
+  };
+  return { end: () => session.end(), mute: () => session.mute(), unmute: () => session.unmute(), level };
 }

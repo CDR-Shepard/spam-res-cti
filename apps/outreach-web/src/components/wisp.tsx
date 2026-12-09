@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { attachWisp, onWispFrame, setWispMode, wispView, type WispMode } from '@/lib/wisp-engine';
+import { attachWisp, onWispFrame, setWispMode, setWispVoice, wispView, type WispMode } from '@/lib/wisp-engine';
 import { cn } from '@/lib/utils';
 
 /** What an element needs to carry the wisp: put it on the element, and `<Wisp />` inside it. */
@@ -22,12 +22,23 @@ const ORB_MODE: Record<OrbState, WispMode> = { idle: 'idle', listening: 'listen'
  * The voice of the call as a ball of the wisp: it rests, breathes while it listens, and swells while Alex talks. It
  * is decoration: say the same thing in words beside it.
  */
-export function VoiceOrb({ state, className, children }: { state: OrbState; className?: string; children?: ReactNode }) {
+export function VoiceOrb({ state, level, className, children }: {
+  state: OrbState;
+  /** The real voice's loudness, when the call can give it: the orb then moves with the sound itself. */
+  level?: () => number | null;
+  className?: string;
+  children?: ReactNode;
+}) {
   const ref = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
     setWispMode(ORB_MODE[state]);
     return () => setWispMode('idle');
   }, [state]);
+  useEffect(() => {
+    if (!level) return undefined;
+    setWispVoice(level);
+    return () => setWispVoice(null);
+  }, [level]);
   useEffect(() => onWispFrame((amp) => {
     const orb = ref.current;
     if (!orb) return;

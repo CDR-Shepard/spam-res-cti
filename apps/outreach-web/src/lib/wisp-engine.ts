@@ -68,6 +68,7 @@ const targets = new Set<Target>();
 const listeners = new Set<(amp: number) => void>();
 let painter: Painter | null | undefined;
 let mode: WispMode = 'idle';
+let voice: (() => number | null) | null = null;
 let amp = 0;
 let clock = 0;
 let last = 0;
@@ -118,7 +119,10 @@ function frame(now: number): void {
   if (!painter || (targets.size === 0 && listeners.size === 0)) { running = false; return; }
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
-  amp += (voiceLevel(mode, now / 1000) - amp) * Math.min(1, dt * 9);
+  const heard = voice ? voice() : null;
+  // A real voice is followed closely; the made-up one is eased so it does not flicker.
+  const target = heard === null ? voiceLevel(mode, now / 1000) : 0.12 + 0.88 * heard;
+  amp += (target - amp) * Math.min(1, dt * (heard === null ? 9 : 16));
   clock += dt * (0.1 + 0.3 * amp);
   painter.paint(clock, amp);
   const refit = frames++ % RESIZE_EVERY === 0;
@@ -158,3 +162,9 @@ export function onWispFrame(listener: (amp: number) => void): () => void {
 
 /** Whether the wisp is resting, listening or stirring with speech. Every accent on the page follows it. */
 export function setWispMode(next: WispMode): void { mode = next; }
+
+/**
+ * Has the wisp follow a real voice: `read` gives its loudness now, 0 to 1, or null when it cannot tell (the wisp then
+ * goes by `setWispMode`). Pass null to stop.
+ */
+export function setWispVoice(read: (() => number | null) | null): void { voice = read; }

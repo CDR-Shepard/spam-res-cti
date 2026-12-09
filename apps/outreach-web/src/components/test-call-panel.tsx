@@ -24,23 +24,25 @@ export interface TestCallPanelProps {
   /** The server could not get the words for this call while it runs (they are still saved afterwards). */
   wordsUnavailable: boolean;
   problem: string;
+  /** How loud Alex is right now (0 to 1), or null when the call cannot say. Keep it the same function between renders. */
+  voiceLevel?: () => number | null;
   onStart(): void;
   onEnd(): void;
   onToggleMute(): void;
 }
 
 /** The right-hand side of Test calls: start a call, watch what is said as it is said, mute and hang up. */
-export function TestCallPanel({ phase, canStart, muted, lines, wordsUnavailable, problem, onStart, onEnd, onToggleMute }: TestCallPanelProps) {
+export function TestCallPanel({ phase, canStart, muted, lines, wordsUnavailable, problem, voiceLevel, onStart, onEnd, onToggleMute }: TestCallPanelProps) {
   const onCall = phase === 'starting' || phase === 'connecting' || phase === 'live';
   const showLines = onCall || lines.length > 0;
-  const orb = useOrbState(phase, lines);
+  const orb = useOrbState(phase, lines, voiceLevel);
   return (
     <section aria-labelledby="test-call-panel-title" className="flex min-h-[26rem] flex-col rounded-xl border bg-card lg:sticky lg:top-4 lg:h-[calc(100vh-11rem)] lg:max-h-[46rem]">
       <h2 id="test-call-panel-title" className="border-b px-5 py-3 text-sm font-semibold">Test call</h2>
       <div className="flex min-h-0 flex-1 flex-col">
         {onCall && (
           <div className="flex items-center gap-3 border-b px-5 py-3">
-            <VoiceOrb state={orb} className="size-11" />
+            <VoiceOrb state={orb} level={phase === 'live' ? voiceLevel : undefined} className="size-11" />
             <p className="text-[13px] font-medium">{ORB_WORDS[phase === 'live' ? orb : 'idle']}</p>
           </div>
         )}
@@ -74,26 +76,48 @@ export function TestCallPanel({ phase, canStart, muted, lines, wordsUnavailable,
 }
 
 const ORB_WORDS: Record<OrbState, string> = { idle: 'Connecting…', listening: 'Listening', talking: 'Alex is talking' };
-/** How long after Alex's last new words the orb keeps stirring: the words arrive in bursts, a little behind the sound. */
+/** How long after Alex's last new words the orb keeps stirring, when it has only the words to go by. */
 const TALK_HOLD_MS = 1600;
+/** How often the call's sound is checked for the "Alex is talking" label, in milliseconds. */
+const LISTEN_EVERY_MS = 80;
+/** Loudness (0 to 1) above which Alex counts as talking. */
+const TALK_LEVEL = 0.12;
+/** How long it must stay quiet before the label goes back to Listening: the gaps between words are shorter. */
+const QUIET_MS = 450;
 
 /**
- * What the orb shows. The call itself reports nothing about who is speaking, so it goes by the words: Alex is
- * talking while her newest line is still growing.
+ * What the orb shows. It goes by the sound of the call itself where that can be read (`voiceLevel`), which is as
+ * fast as the voice. Otherwise it goes by the words, which arrive a little late: Alex is talking while her newest
+ * line is still growing.
  */
-function useOrbState(phase: CallPhase, lines: readonly BrowserCallLine[]): OrbState {
+function useOrbState(phase: CallPhase, lines: readonly BrowserCallLine[], voiceLevel?: () => number | null): OrbState {
+  const [heard, setHeard] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (phase !== 'live' || !voiceLevel) { setHeard(null); return undefined; }
+    let quietSince = 0;
+    const timer = setInterval(() => {
+      const level = voiceLevel();
+      if (level === null) { setHeard(null); return; }
+      if (level > TALK_LEVEL) { quietSince = 0; setHeard(true); return; }
+      if (quietSince === 0) quietSince = Date.now();
+      if (Date.now() - quietSince >= QUIET_MS) setHeard(false);
+    }, LISTEN_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [phase, voiceLevel]);
+
   const last = lines[lines.length - 1];
   const newest = last ? `${lines.length}:${last.role}:${last.content.length}` : '';
   const agentLast = last?.role === 'agent';
-  const [talking, setTalking] = useState(false);
+  const [wordsGrowing, setWordsGrowing] = useState(false);
   useEffect(() => {
-    if (phase !== 'live' || !agentLast) { setTalking(false); return; }
-    setTalking(true);
-    const timer = setTimeout(() => setTalking(false), TALK_HOLD_MS);
+    if (phase !== 'live' || !agentLast) { setWordsGrowing(false); return undefined; }
+    setWordsGrowing(true);
+    const timer = setTimeout(() => setWordsGrowing(false), TALK_HOLD_MS);
     return () => clearTimeout(timer);
   }, [phase, agentLast, newest]);
+
   if (phase !== 'live') return 'idle';
-  return talking ? 'talking' : 'listening';
+  return (heard ?? wordsGrowing) ? 'talking' : 'listening';
 }
 
 /** How close to the bottom still counts as "following along", in pixels. */

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TEST_CALL_PROMPT_MAX, type BrowserCallLine } from '@cti/contracts';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
@@ -90,6 +90,7 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   const onCall = phase === 'starting' || phase === 'connecting' || phase === 'live';
   const ready = open && setup.data?.ready === true;
   const hangUp = () => void liveRef.current?.end();
+  const voiceLevel = useCallback(() => liveRef.current?.level() ?? null, []);
   const toggleMute = () => {
     if (!liveRef.current) return;
     if (muted) liveRef.current.unmute(); else liveRef.current.mute();
@@ -134,6 +135,7 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
           </div>
         </section>
         <TestCallPanel
+          voiceLevel={voiceLevel}
           phase={phase}
           canStart={ready && prompt.trim() !== ''}
           muted={muted}
