@@ -21,9 +21,11 @@ const LIVE_VOICE = '';
  * Test calls: talk to Alex (the inbound agent) in the browser with a chosen voice and an edited prompt, instead of
  * changing the live agent and dialing its number. Every call is kept below with its recording, transcript and notes.
  */
-export function TestCallsPage({ open = TEST_CALLS_OPEN }: { open?: boolean }) {
+export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   const auth = useAuth();
   const isAdmin = Boolean(auth.user?.isAdmin || auth.user?.isSuperAdmin);
+  // While in beta the page is open to admins only; everyone else sees it locked, with the notice.
+  const open = forcedOpen ?? (TEST_CALLS_OPEN || isAdmin);
   const qc = useQueryClient();
   const setup = useQuery({ queryKey: testCallKeys.setup, queryFn: getTestCallSetup, retry: false, staleTime: 60_000, enabled: open });
   const mine = useQuery({ queryKey: voicePicksKeys.mine, queryFn: getMyPicks, retry: false, enabled: open });

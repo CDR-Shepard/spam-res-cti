@@ -3,7 +3,7 @@ import { api, json } from './api';
 
 /**
  * The page is up but locked while it is in beta: people can open it and read the notice, and nothing on it can be used.
- * Set to true to open it.
+ * Admins are let in regardless (see the page), so the owner can try it first. Set to true to open it for everyone.
  */
 export const TEST_CALLS_OPEN: boolean = false;
 export const BETA_NOTICE = 'Test calls is in beta, so there may be bugs. The full version is coming out tonight.';

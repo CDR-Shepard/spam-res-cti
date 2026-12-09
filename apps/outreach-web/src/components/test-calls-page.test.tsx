@@ -171,7 +171,7 @@ describe('TestCallsPage', () => {
 
 describe('TestCallsPage: locked while in beta', () => {
   it('ships locked: the notice shows, nothing can be used, and nothing is asked of the server', async () => {
-    renderWithProviders(<TestCallsPage />, { isAdmin: true });
+    renderWithProviders(<TestCallsPage />);
     expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
     expect(screen.getByLabelText('Voice')).toBeDisabled();
     expect(screen.getByLabelText('Prompt')).toBeDisabled();
@@ -181,6 +181,15 @@ describe('TestCallsPage: locked while in beta', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await new Promise((r) => setTimeout(r, 30));
     expect(sent).toEqual([]);
+  });
+
+  it('is open to an admin while everyone else is locked, with the notice still showing', async () => {
+    renderWithProviders(<TestCallsPage />, { isAdmin: true });
+    expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    expect(screen.getByLabelText('Voice')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Everyone’s' })).toBeInTheDocument();
   });
 
   it('says nothing about cost, price or minutes anywhere on the page, locked or open', async () => {
