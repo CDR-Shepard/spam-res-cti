@@ -10,11 +10,11 @@ import { useAuth } from '@/lib/auth';
 export function TenantSwitcher() {
   const auth = useAuth();
   const tenants = useQuery({ queryKey: ['admin', 'tenants'], queryFn: () => api('/api/admin/tenants', TenantsResponse), enabled: auth.user?.isSuperAdmin === true });
-  if (!auth.user?.isSuperAdmin) return <span className="block truncate px-1 text-[13px] font-semibold">{auth.activeTenant?.name}</span>;
+  if (!auth.user?.isSuperAdmin) return <span className="block truncate text-[13px] leading-5 font-semibold">{auth.activeTenant?.name}</span>;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="w-full justify-between">
+        <Button variant="ghost" size="sm" className="-mx-1.5 h-6 w-[calc(100%+0.75rem)] justify-between px-1.5 text-[13px] font-semibold">
           <span className="truncate">{auth.activeTenant?.name ?? 'Choose tenant'}</span>
           <ChevronsUpDown aria-hidden className="text-muted-foreground" />
         </Button>

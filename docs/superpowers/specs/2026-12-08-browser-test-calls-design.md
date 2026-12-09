@@ -47,3 +47,18 @@ person talks.
 - Considered: a three-column copy of Retell's page including settings (team members only change voice and prompt,
   and those settings stay in Retell), and keeping the single column with a transcript under the buttons (does not
   match what was asked for).
+
+## 2026-12-09: the whole app restyled after Retell's dashboard (step 1 and 2 of 3)
+
+The owner asked for every page to follow the structure of Retell's dashboard, and for voices to be chosen by ear.
+
+- Frame: grey canvas shared by the sidebar, one white page panel filling the rest. Pages are laid out up to 1120px
+  from the left unless their root has `data-page="wide"`. Nav groups: Build, Outbound, Workspace; the workspace
+  block sits under the wordmark. Light tokens moved to cool greys; the lime mark and the name stay ours.
+- Shared parts: `ui/dialog.tsx` (centred dialog and right-edge side panel), the existing `ui/table.tsx`.
+- Test calls: `VoiceDialog` (search, All/Starred, a play button per voice, applied on "Use this voice");
+  saved calls as a table whose rows open a side panel with the recording, notes, transcript and prompt.
+- Step 3 (not done): move Campaigns, Needs review, Preview a call, Agent prompts, Team, Settings and the
+  Dashboard onto the same parts.
+- Considered: one big change for all pages (more that can break in a single push), and restyling Test calls
+  alone (leaves the app in two styles).

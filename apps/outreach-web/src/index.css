@@ -55,50 +55,51 @@
 }
 
 /*
- * Light is the primary theme: a warm off-white canvas, white hairline cards, near-black ink, and one electric
- * lime accent (--brand) that only ever carries ink text, never sits as text on white. Contrast: ink on canvas
- * ~18:1, muted text on white ~5.9:1, success/warning text on their soft tints >= 4.8:1.
+ * Light is the primary theme: a cool light-grey canvas that the sidebar shares, one white page panel with hairline
+ * borders, near-black ink, and one electric lime accent (--brand) that only ever carries ink text, never sits as
+ * text on white. Contrast: ink on white ~17:1, muted text on white ~7.7:1, success/warning text on their soft
+ * tints >= 4.8:1.
  */
 :root {
     --radius: 0.5rem;
-    --background: #f7f7f5;
-    --foreground: #0f0f0e;
+    --background: #f4f4f5;
+    --foreground: #18181b;
     --card: #ffffff;
-    --card-foreground: #0f0f0e;
+    --card-foreground: #18181b;
     --popover: #ffffff;
-    --popover-foreground: #0f0f0e;
-    --primary: #0f0f0e;
+    --popover-foreground: #18181b;
+    --primary: #1f2430;
     --primary-foreground: #ffffff;
-    --secondary: #f1f1ee;
-    --secondary-foreground: #0f0f0e;
-    --muted: #f3f3f0;
-    --muted-foreground: #5f5f5a;
-    --accent: #f1f1ee;
-    --accent-foreground: #0f0f0e;
+    --secondary: #f4f4f5;
+    --secondary-foreground: #18181b;
+    --muted: #f4f4f5;
+    --muted-foreground: #52525b;
+    --accent: #f4f4f5;
+    --accent-foreground: #18181b;
     --destructive: oklch(0.577 0.245 27.325);
-    --border: #e8e8e5;
-    --input: #dcdcd7;
-    --ring: #0f0f0e;
+    --border: #e4e4e7;
+    --input: #d4d4d8;
+    --ring: #18181b;
     --brand: #e4f222;
-    --brand-foreground: #0f0f0e;
+    --brand-foreground: #18181b;
     --success: #0b7a43;
     --success-soft: #eaf6ee;
     --warning: #8f5300;
     --warning-soft: #fcf3e1;
     --danger-soft: #fdeeec;
-    --chart-1: #0f0f0e;
-    --chart-2: #5f5f5a;
-    --chart-3: #a3a39d;
-    --chart-4: #d6d6d1;
+    --chart-1: #18181b;
+    --chart-2: #52525b;
+    --chart-3: #a1a1aa;
+    --chart-4: #d4d4d8;
     --chart-5: #e4f222;
-    --sidebar: #efefeb;
-    --sidebar-foreground: #0f0f0e;
-    --sidebar-primary: #0f0f0e;
+    --sidebar: #f4f4f5;
+    --sidebar-foreground: #18181b;
+    --sidebar-primary: #18181b;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #ffffff;
-    --sidebar-accent-foreground: #0f0f0e;
-    --sidebar-border: #e3e3df;
-    --sidebar-ring: #0f0f0e;
+    --sidebar-accent: #e7e7ea;
+    --sidebar-accent-foreground: #18181b;
+    --sidebar-border: #e4e4e7;
+    --sidebar-ring: #18181b;
 }
 
 .dark {
@@ -193,7 +194,7 @@
   /* Native selects match the inputs: hairline, 36px, a chevron drawn inline (no external image). */
   [data-slot="native-select"] {
     appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235f5f5a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2352525b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.625rem center;
     background-size: 1rem;

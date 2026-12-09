@@ -2,95 +2,156 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { BrowserCall } from '@cti/contracts';
 import { TEST_CALL_NOTES_MAX } from '@cti/contracts';
+import { StatusBadge, type StatusTone } from '@/components/layout/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogBody, DialogHeader, DialogTitle, SidePanelContent } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { durationWords, endWords, getTestCall, listTestCalls, saveTestCallNotes, testCallKeys } from '@/lib/test-calls';
+import { cn } from '@/lib/utils';
 import { labelOfVoice } from '@/lib/voice-picker';
 
 const POLL_MS = 4_000;
-const STATUS_WORDS: Record<BrowserCall['status'], string> = { created: 'Not started', started: 'In progress', ended: 'Finished', failed: 'Did not connect' };
+const STATUS: Record<BrowserCall['status'], { words: string; tone: StatusTone }> = {
+  created: { words: 'Not started', tone: 'neutral' },
+  started: { words: 'In progress', tone: 'live' },
+  ended: { words: 'Finished', tone: 'success' },
+  failed: { words: 'Did not connect', tone: 'danger' },
+};
 const whenWords = (iso: string): string => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const voiceWords = (voiceId: string | null): string => (voiceId ? labelOfVoice(voiceId) : 'Live voice');
+type Scope = 'mine' | 'everyone';
 
-/** The saved test calls, newest first: the person's own, or (admins) everyone's. `watchId` is the call just made on this page. */
+/**
+ * The saved test calls as a table, newest first: the person's own, or (admins) everyone's. A row opens that call in
+ * a panel from the right with its recording, transcript, prompt and notes. `watchId` is the call just made on this
+ * page: its row keeps asking the server until the recording and transcript have arrived.
+ */
 export function TestCallList({ isAdmin, watchId }: { isAdmin: boolean; watchId: string | null }) {
-  const [scope, setScope] = useState<'mine' | 'everyone'>('mine');
+  const [scope, setScope] = useState<Scope>('mine');
+  // The opened call itself is kept, not just its id: a list refresh that no longer includes it must not shut the
+  // panel under someone who is typing notes.
+  const [opened, setOpened] = useState<BrowserCall | null>(null);
   const list = useQuery({ queryKey: testCallKeys.list(scope), queryFn: () => listTestCalls(scope), retry: false });
   const calls = list.data ?? [];
+  const everyone = scope === 'everyone';
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{scope === 'everyone' ? 'Everyone’s test calls' : 'Your test calls'}</CardTitle>
-        <CardDescription>
-          {scope === 'everyone' ? 'Only admins see this. The 50 most recent calls from the whole team.' : 'Your 50 most recent calls. Open one to listen, read it and add notes.'}
-        </CardDescription>
+    <section aria-labelledby="saved-calls-title" className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-5 py-3">
+        <div className="min-w-0">
+          <h2 id="saved-calls-title" className="text-sm font-semibold">{everyone ? 'Everyone’s test calls' : 'Your test calls'}</h2>
+          <p className="text-[13px] text-muted-foreground">
+            {everyone ? 'Only admins see this. The 50 most recent calls from the whole team.' : 'Your 50 most recent calls. Open one to listen, read it and add notes.'}
+          </p>
+        </div>
         {isAdmin && (
-          <div role="group" aria-label="Whose calls" className="flex gap-2 pt-2">
-            <Button size="sm" variant={scope === 'mine' ? 'default' : 'outline'} aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>Mine</Button>
-            <Button size="sm" variant={scope === 'everyone' ? 'default' : 'outline'} aria-pressed={scope === 'everyone'} onClick={() => setScope('everyone')}>Everyone’s</Button>
+          <div role="group" aria-label="Whose calls" className="flex rounded-lg bg-muted p-0.5">
+            {(['mine', 'everyone'] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={scope === s} onClick={() => { setScope(s); setOpened(null); }} className={cn('h-8 rounded-md px-3 text-[13px] font-medium text-muted-foreground transition-colors', scope === s && 'bg-card text-foreground shadow-[0_1px_2px_rgb(24_24_27/0.08)]')}>
+                {s === 'mine' ? 'Mine' : 'Everyone’s'}
+              </button>
+            ))}
           </div>
         )}
-      </CardHeader>
-      <CardContent>
-        {list.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
-        {list.isError && <p role="alert" className="text-sm text-destructive">The calls could not be loaded. Reload the page.</p>}
-        {list.isSuccess && calls.length === 0 && <p className="text-sm text-muted-foreground">{scope === 'everyone' ? 'Nobody has made a test call yet.' : 'You have not made a test call yet.'}</p>}
-        {calls.length > 0 && (
-          <ul aria-label="Test calls" className="divide-y divide-border/70">
-            {calls.map((call) => <TestCallItem key={call.id} listed={call} showWho={scope === 'everyone'} watched={call.id === watchId} />)}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+      </div>
+      {list.isPending && <p className="px-5 py-6 text-sm text-muted-foreground">Loading…</p>}
+      {list.isError && <p role="alert" className="px-5 py-6 text-sm text-destructive">The calls could not be loaded. Reload the page.</p>}
+      {list.isSuccess && calls.length === 0 && <p className="px-5 py-6 text-sm text-muted-foreground">{everyone ? 'Nobody has made a test call yet.' : 'You have not made a test call yet.'}</p>}
+      {calls.length > 0 && (
+        <Table aria-label="Test calls">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Time</TableHead>
+              {everyone && <TableHead>By</TableHead>}
+              <TableHead>Voice</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Length</TableHead>
+              <TableHead>How it ended</TableHead>
+              <TableHead className="pr-5 text-right"><span className="sr-only">Open</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {calls.map((call) => <CallRow key={call.id} listed={call} showWho={everyone} watched={call.id === watchId} selected={call.id === opened?.id} onOpen={() => setOpened(call)} />)}
+          </TableBody>
+        </Table>
+      )}
+      <Dialog open={opened !== null} onOpenChange={(next) => { if (!next) setOpened(null); }}>
+        {opened && <CallPanel listed={opened} />}
+      </Dialog>
+    </section>
   );
 }
 
-function TestCallItem({ listed, showWho, watched }: { listed: BrowserCall; showWho: boolean; watched: boolean }) {
-  const [open, setOpen] = useState(watched);
-  // The list row is enough until the call is opened (or it is the one just made here): then the server is asked, and asked
-  // again while it says more is on the way (it fetches the recording and transcript from Retell).
+interface CallRowProps { listed: BrowserCall; showWho: boolean; watched: boolean; selected: boolean; onOpen(): void }
+
+function CallRow({ listed, showWho, watched, selected, onOpen }: CallRowProps) {
+  // The call just made here is asked about until the server says nothing more is on the way.
   const one = useQuery({
     queryKey: testCallKeys.one(listed.id),
     queryFn: () => getTestCall(listed.id),
-    enabled: open || (watched && listed.pending),
+    enabled: watched && listed.pending,
+    retry: false,
+    refetchInterval: (query) => ((query.state.data ?? listed).pending ? POLL_MS : false),
+  });
+  const call = one.data ?? listed;
+  const status = STATUS[call.status];
+  return (
+    <TableRow data-state={selected ? 'selected' : undefined} className="cursor-pointer" onClick={() => { if (!window.getSelection()?.toString()) onOpen(); }}>
+      <TableCell className="pl-5 font-medium">{whenWords(call.createdAt)}</TableCell>
+      {showWho && <TableCell>{call.by}</TableCell>}
+      <TableCell className="max-w-64 truncate">{voiceWords(call.voiceId)}</TableCell>
+      <TableCell><StatusBadge tone={status.tone}>{status.words}</StatusBadge></TableCell>
+      <TableCell>{durationWords(call.durationMs) || '–'}</TableCell>
+      <TableCell className="text-muted-foreground">{endWords(call.endReason) || '–'}</TableCell>
+      <TableCell className="pr-5 text-right">
+        <Button size="sm" variant="outline" aria-haspopup="dialog" aria-label={`Open the call from ${whenWords(call.createdAt)}${showWho ? ` by ${call.by}` : ''}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>Open</Button>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+/** One saved call, in the panel from the right. The server is asked again while more is on the way. */
+function CallPanel({ listed }: { listed: BrowserCall }) {
+  const one = useQuery({
+    queryKey: testCallKeys.one(listed.id),
+    queryFn: () => getTestCall(listed.id),
     retry: false,
     refetchInterval: (query) => ((query.state.data ?? listed).pending ? POLL_MS : false),
   });
   const call = one.data ?? listed;
   const waiting = call.pending;
-  const summary = [voiceWords(call.voiceId), STATUS_WORDS[call.status], durationWords(call.durationMs)].filter(Boolean).join(' · ');
-  const panelId = `test-call-${call.id}`;
+  const status = STATUS[call.status];
+  const facts = [call.mine ? '' : call.by, voiceWords(call.voiceId), durationWords(call.durationMs), endWords(call.endReason)].filter(Boolean).join(' · ');
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">{showWho ? `${call.by} · ` : ''}{whenWords(call.createdAt)}</p>
-          <p className="text-[13px] text-muted-foreground">{summary}</p>
+    <SidePanelContent closeLabel="Close call">
+      <DialogHeader>
+        <DialogTitle>Test call · {whenWords(call.createdAt)}</DialogTitle>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+          <StatusBadge tone={status.tone}>{status.words}</StatusBadge>
+          <span>{facts}</span>
         </div>
-        <Button size="sm" variant="outline" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Open'}</Button>
-      </div>
-      {open && (
-        <div id={panelId} className="mt-3 space-y-4">
-          {call.endReason && <p className="text-[13px] text-muted-foreground">{endWords(call.endReason)}</p>}
-          {call.recordingUrl
-            ? <audio controls preload="none" src={call.recordingUrl} aria-label="Call recording" className="w-full max-w-xl" />
-            : <p className="text-sm text-muted-foreground">{waiting ? 'The recording is on its way…' : call.status === 'ended' ? 'No recording came back for this call.' : 'No recording.'}</p>}
+      </DialogHeader>
+      <DialogBody className="space-y-5">
+        {call.recordingUrl
+          ? <audio controls preload="none" src={call.recordingUrl} aria-label="Call recording" className="w-full" />
+          : <p className="text-sm text-muted-foreground">{waiting ? 'The recording is on its way…' : call.status === 'ended' ? 'No recording came back for this call.' : 'No recording.'}</p>}
+        {call.mine ? <NotesBox call={call} /> : call.notes && (
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">{call.by}’s notes</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">{call.notes}</p>
+          </div>
+        )}
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Transcript</h3>
           <Transcript call={call} waiting={waiting} />
-          <details className="text-sm">
-            <summary className="cursor-pointer font-medium">Prompt used</summary>
-            <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-[12.5px] leading-5 whitespace-pre-wrap">{call.prompt}</pre>
-          </details>
-          {call.mine ? <NotesBox call={call} /> : call.notes && (
-            <div className="space-y-1 text-sm">
-              <p className="font-medium">{call.by}’s notes</p>
-              <p className="whitespace-pre-wrap text-muted-foreground">{call.notes}</p>
-            </div>
-          )}
         </div>
-      )}
-    </li>
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Prompt used</summary>
+          <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-[12.5px] leading-5 whitespace-pre-wrap">{call.prompt}</pre>
+        </details>
+      </DialogBody>
+    </SidePanelContent>
   );
 }
 

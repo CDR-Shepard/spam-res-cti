@@ -61,23 +61,84 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const promptBox = () => screen.getByLabelText('Prompt') as HTMLTextAreaElement;
+const voiceButton = () => screen.getByRole('button', { name: /Change voice$/ });
+async function chooseVoice(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
+  await user.click(voiceButton());
+  const dialog = await screen.findByRole('dialog', { name: 'Select voice' });
+  await user.click(within(dialog).getByRole('button', { name: new RegExp(`^Choose ${name.replace(/[()]/g, '\\$&')}`) }));
+  await user.click(within(dialog).getByRole('button', { name: 'Use this voice' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
 
 describe('TestCallsPage', () => {
-  it('starts with the live prompt and the live voice, with the person\'s starred voices listed first', async () => {
+  it('starts with the live prompt and the live voice', async () => {
     renderWithProviders(<TestCallsPage open />);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
-    const voice = screen.getByLabelText('Voice') as HTMLSelectElement;
-    expect(voice.value).toBe('');
-    const starred = await screen.findByRole('group', { name: 'Your starred voices' });
-    expect(within(starred).getAllByRole('option').map((o) => o.textContent)).toEqual(['Siren (Natural, Realistic and Conversational)']);
-    expect(within(screen.getByRole('group', { name: 'All other voices' })).getAllByRole('option')).toHaveLength(30);
+    expect(voiceButton()).toHaveTextContent('The live agent’s current voice');
+  });
+
+  it('the voice is chosen from a list where the starred voices come first, each with a play button', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(voiceButton());
+    const dialog = await screen.findByRole('dialog', { name: 'Select voice' });
+    const rows = within(within(dialog).getByRole('list', { name: 'Voices' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(32);
+    expect(rows[0]).toHaveTextContent('The live agent’s current voice');
+    expect(within(rows[0]!).queryByRole('button', { name: /^Play/ })).toBeNull();
+    expect(rows[1]).toHaveTextContent('Siren');
+    expect(within(rows[1]!).getByRole('button', { name: 'Choose Siren (Natural, Realistic and Conversational), starred' })).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('button', { name: 'Play Siren (Natural, Realistic and Conversational)' })).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('button', { name: /^Play / })).toHaveLength(31);
+  });
+
+  it('play starts that voice\'s sample, a second voice takes over, and closing the list stops the sound', async () => {
+    const played: string[] = [];
+    const pause = vi.fn();
+    class FakeAudio { src = ''; onended: (() => void) | null = null; onerror: (() => void) | null = null; play() { played.push(this.src); return Promise.resolve(); } pause() { pause(); } }
+    vi.stubGlobal('Audio', FakeAudio);
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(voiceButton());
+    const dialog = await screen.findByRole('dialog', { name: 'Select voice' });
+    await user.click(within(dialog).getByRole('button', { name: 'Play Siren (Natural, Realistic and Conversational)' }));
+    expect(played).toEqual(['/voices/siren.mp3']);
+    expect(within(dialog).getByRole('button', { name: 'Pause Siren (Natural, Realistic and Conversational)' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Play Anya' }));
+    expect(played).toEqual(['/voices/siren.mp3', '/voices/anya.mp3']);
+    expect(within(dialog).getByRole('button', { name: 'Play Siren (Natural, Realistic and Conversational)' })).toBeInTheDocument();
+    pause.mockClear();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(pause).toHaveBeenCalled();
+  });
+
+  it('search and "Starred" narrow the list, and Cancel changes nothing', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<TestCallsPage open />);
+    await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
+    await user.click(voiceButton());
+    const dialog = await screen.findByRole('dialog', { name: 'Select voice' });
+    const names = () => within(within(dialog).getByRole('list', { name: 'Voices' })).queryAllByRole('listitem').map((li) => li.textContent);
+    await user.type(within(dialog).getByRole('searchbox', { name: 'Search voices' }), 'gossipy');
+    expect(names()).toEqual([expect.stringContaining('Hope')]);
+    await user.clear(within(dialog).getByRole('searchbox', { name: 'Search voices' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Starred (1)' }));
+    expect(names()).toEqual([expect.stringContaining('Siren')]);
+    await user.click(within(dialog).getByRole('button', { name: 'Choose Siren (Natural, Realistic and Conversational), starred' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(voiceButton()).toHaveTextContent('The live agent’s current voice');
   });
 
   it('saves the chosen voice and edited prompt, joins the call, and shows End and Mute while it runs', async () => {
     const user = userEvent.setup();
     renderWithProviders(<TestCallsPage open />);
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
-    await user.selectOptions(screen.getByLabelText('Voice'), 'siren');
+    await chooseVoice(user, 'Siren (Natural, Realistic and Conversational)');
+    expect(voiceButton()).toHaveTextContent('Siren');
     await user.type(promptBox(), ' Be brief.');
     await user.click(screen.getByRole('button', { name: 'Run test' }));
     await waitFor(() => expect(live.joined).toEqual(['new1']));
@@ -178,10 +239,10 @@ describe('TestCallsPage: locked while in beta', () => {
   it('ships locked: the notice shows, nothing can be used, and nothing is asked of the server', async () => {
     renderWithProviders(<TestCallsPage />);
     expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Voice')).toBeDisabled();
+    expect(voiceButton()).toBeDisabled();
     expect(screen.getByLabelText('Prompt')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Run test' })).toBeDisabled();
-    expect(screen.queryByRole('list', { name: 'Test calls' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Test calls' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Everyone’s' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     await new Promise((r) => setTimeout(r, 30));
@@ -192,7 +253,7 @@ describe('TestCallsPage: locked while in beta', () => {
     renderWithProviders(<TestCallsPage />, { isAdmin: true });
     expect(screen.getByText('Test calls is in beta, so there may be bugs. The full version is coming out tonight.')).toBeInTheDocument();
     await waitFor(() => expect(promptBox().value).toBe('You are Alex.'));
-    expect(screen.getByLabelText('Voice')).toBeEnabled();
+    expect(voiceButton()).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Everyone’s' })).toBeInTheDocument();
   });
@@ -203,28 +264,32 @@ describe('TestCallsPage: locked while in beta', () => {
     locked.unmount();
     server.calls = [aCall()];
     renderWithProviders(<TestCallsPage open />, { isAdmin: true });
-    await screen.findByRole('list', { name: 'Test calls' });
+    await screen.findByRole('table', { name: 'Test calls' });
     expect(document.body.textContent).not.toMatch(/cost|price|paid|per minute|minutes|\$/i);
   });
 });
 
 describe('TestCallsPage: saved calls', () => {
-  it('a saved call opens to its recording, transcript, prompt and notes, and the notes save', async () => {
+  const firstRow = async () => within(await screen.findByRole('table', { name: 'Test calls' })).getAllByRole('row')[1]!;
+
+  it('a saved call is a table row that opens a panel with its recording, transcript, prompt and notes, and the notes save', async () => {
     server.calls = [aCall()];
     const user = userEvent.setup();
     renderWithProviders(<TestCallsPage open />);
-    const row = (await screen.findByRole('list', { name: 'Test calls' })).querySelector('li')!;
-    expect(row).toHaveTextContent('Live voice · Finished · 1:05');
-    await user.click(within(row).getByRole('button', { name: 'Open' }));
-    expect(within(row).getByLabelText('Call recording')).toHaveAttribute('src', 'https://rec/c1.wav');
-    expect(within(row).getByRole('list', { name: 'Transcript' })).toHaveTextContent('AlexHi, this is Alex.YouI want to sell.');
-    expect(within(row).getByText('You ended the call')).toBeInTheDocument();
-    expect(within(row).getByText('Prompt used')).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Save notes' })).toBeDisabled();
-    await user.type(within(row).getByLabelText('Your notes'), 'Too fast.');
-    await user.click(within(row).getByRole('button', { name: 'Save notes' }));
+    const row = await firstRow();
+    expect(within(row).getAllByRole('cell').slice(1, 5).map((c) => c.textContent)).toEqual(['Live voice', 'Finished', '1:05', 'You ended the call']);
+    await user.click(within(row).getByRole('button', { name: /^Open the call from / }));
+    const panel = await screen.findByRole('dialog', { name: /^Test call · / });
+    expect(within(panel).getByLabelText('Call recording')).toHaveAttribute('src', 'https://rec/c1.wav');
+    expect(within(panel).getByRole('list', { name: 'Transcript' })).toHaveTextContent('AlexHi, this is Alex.YouI want to sell.');
+    expect(within(panel).getByText('Prompt used')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Save notes' })).toBeDisabled();
+    await user.type(within(panel).getByLabelText('Your notes'), 'Too fast.');
+    await user.click(within(panel).getByRole('button', { name: 'Save notes' }));
     await waitFor(() => expect(server.calls[0]!.notes).toBe('Too fast.'));
-    expect(await within(row).findByText('Saved')).toBeInTheDocument();
+    expect(await within(panel).findByText('Saved')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Close call' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('only an admin gets "Everyone\'s", which names who made each call and shows their notes read-only', async () => {
@@ -236,23 +301,23 @@ describe('TestCallsPage: saved calls', () => {
     view.unmount();
     renderWithProviders(<TestCallsPage open />, { isAdmin: true });
     await user.click(await screen.findByRole('button', { name: 'Everyone’s' }));
-    const row = (await screen.findByRole('list', { name: 'Test calls' })).querySelector('li')!;
-    expect(row).toHaveTextContent(/^Scott · /);
-    expect(row).toHaveTextContent('Siren (Natural, Realistic and Conversational) · Finished');
-    await user.click(within(row).getByRole('button', { name: 'Open' }));
-    expect(within(row).getByText('Sounded great.')).toBeInTheDocument();
-    expect(within(row).queryByLabelText('Your notes')).toBeNull();
+    const row = await firstRow();
+    expect(within(row).getAllByRole('cell').slice(1, 4).map((c) => c.textContent)).toEqual(['Scott', 'Siren (Natural, Realistic and Conversational)', 'Finished']);
+    await user.click(within(row).getByRole('button', { name: /by Scott$/ }));
+    const panel = await screen.findByRole('dialog', { name: /^Test call · / });
+    expect(within(panel).getByText('Sounded great.')).toBeInTheDocument();
+    expect(within(panel).queryByLabelText('Your notes')).toBeNull();
   });
 
-  it('a call that just ended is asked about until its recording arrives', async () => {
+  it('an opened call that just ended is asked about until its recording arrives', async () => {
     server.calls = [aCall({ recordingUrl: null, transcript: null, durationMs: null, pending: true })];
     const user = userEvent.setup();
     renderWithProviders(<TestCallsPage open />);
-    const row = (await screen.findByRole('list', { name: 'Test calls' })).querySelector('li')!;
-    await user.click(within(row).getByRole('button', { name: 'Open' }));
-    expect(within(row).getByText('The recording is on its way…')).toBeInTheDocument();
+    await user.click(within(await firstRow()).getByRole('button', { name: /^Open the call from / }));
+    const panel = await screen.findByRole('dialog', { name: /^Test call · / });
+    expect(within(panel).getByText('The recording is on its way…')).toBeInTheDocument();
     await waitFor(() => expect(sent.some((s) => s.url === '/api/test-calls/c1')).toBe(true));
     server.calls = [aCall()];
-    await waitFor(() => expect(within(row).getByLabelText('Call recording')).toBeInTheDocument(), { timeout: 8_000 });
+    await waitFor(() => expect(within(panel).getByLabelText('Call recording')).toBeInTheDocument(), { timeout: 8_000 });
   }, 12_000);
 });

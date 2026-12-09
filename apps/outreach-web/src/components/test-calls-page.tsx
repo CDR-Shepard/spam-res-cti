@@ -4,17 +4,16 @@ import { TEST_CALL_PROMPT_MAX, type BrowserCallLine } from '@cti/contracts';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth';
 import { errorText } from '@/lib/outreach-words';
 import { joinTestCall, type LiveCall } from '@/lib/test-call-session';
 import { BETA_NOTICE, createTestCall, getTestCallLive, getTestCallSetup, TEST_CALLS_OPEN, testCallKeys } from '@/lib/test-calls';
-import { getMyPicks, knownPicks, voiceLabel, voicePicksKeys, VOICES } from '@/lib/voice-picker';
+import { getMyPicks, knownPicks, voicePicksKeys } from '@/lib/voice-picker';
 import { TestCallList } from './test-call-list';
 import { TestCallPanel, type CallPhase } from './test-call-panel';
+import { LIVE_VOICE, VoiceDialog } from './voice-dialog';
 
-const LIVE_VOICE = '';
 const LIVE_ASK_MS = 1_000;
 const NO_LINES: readonly BrowserCallLine[] = [];
 
@@ -97,7 +96,7 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div data-page="wide" className="space-y-5">
       <PageHeader
         title="Test calls"
         description="Talk to Alex, the assistant that answers inbound calls, right here in your browser. Pick a voice, change the prompt if you want, and run a test. Each call is saved below with its recording, transcript and your notes."
@@ -109,18 +108,8 @@ export function TestCallsPage({ open: forcedOpen }: { open?: boolean }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <section aria-label="Voice and prompt" className="space-y-4 rounded-xl border bg-card p-5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Label htmlFor="test-call-voice">Voice</Label>
-            <NativeSelect id="test-call-voice" value={voiceId} onChange={(e) => setVoiceId(e.target.value)} disabled={onCall || !open} className="max-w-md flex-1">
-              <option value={LIVE_VOICE}>The live agent’s current voice</option>
-              {starred.length > 0 && (
-                <optgroup label="Your starred voices">
-                  {VOICES.filter((v) => starred.includes(v.id)).map((v) => <option key={v.id} value={v.id}>{voiceLabel(v)}</option>)}
-                </optgroup>
-              )}
-              <optgroup label={starred.length > 0 ? 'All other voices' : 'Voices'}>
-                {VOICES.filter((v) => !starred.includes(v.id)).map((v) => <option key={v.id} value={v.id}>{voiceLabel(v)}</option>)}
-              </optgroup>
-            </NativeSelect>
+            <span className="text-sm font-medium">Voice</span>
+            <VoiceDialog value={voiceId} onChange={setVoiceId} starred={starred} disabled={onCall || !open} />
           </div>
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
